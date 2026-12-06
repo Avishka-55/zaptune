@@ -1,0 +1,21 @@
+{
+  "name": "ZapTune — Media Downloader & Music Player",
+  "short_name": "ZapTune",
+  "description": "Download videos, audio, and playlists from 1,750+ websites on Android — paired with an ad-free YouTube client, offline Music Player with synced lyrics, and WhatsApp Status saver.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#090a12",
+  "theme_color": "#ff7a00",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./assets/icons/icon-rounded-square.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ]
+}

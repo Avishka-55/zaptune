@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Page Not Found — ZapTune</title>
+  <meta name="theme-color" content="#090a12" />
+  <script>
+    (function () {
+      var b = document.createElement("base");
+      b.href = location.pathname.indexOf("/ZapTune-Website/") === 0 ? "/ZapTune-Website/" : "/";
+      document.head.appendChild(b);
+    })();
+  </script>
+  <link rel="icon" type="image/png" href="./assets/icons/favicon.png" />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div class="ambient-canvas" aria-hidden="true">
+    <div class="ambient-grid"></div>
+    <div class="ambient-orb ambient-orb--orange"></div>
+    <div class="ambient-orb ambient-orb--pink"></div>
+  </div>
+
+  <header class="navbar">
+    <div class="container navbar__inner">
+      <a class="brand" href="./index.html" aria-label="ZapTune Home">
+        <img class="brand__icon" src="./assets/icons/icon-rounded-square.png" alt="ZapTune icon" width="38" height="38" />
+        <span>Zap<span class="gradient-text">Tune</span></span>
+      </a>
+      <a class="btn btn--primary btn--sm" href="./index.html">Back to Home</a>
+    </div>
+  </header>
+
+  <main class="not-found-wrap">
+    <div class="not-found-card">
+      <h1 class="gradient-text">404</h1>
+      <h2 style="margin: 0 0 10px;">Track Not Found</h2>
+      <p style="margin: 0 0 24px; color: var(--text-secondary);">
+        That page isn't in the queue. Head back to ZapTune's home page or download the latest Android release directly.
+      </p>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;">
+        <a class="btn btn--primary" href="./index.html">Return Home</a>
+        <a class="btn btn--secondary" href="https://github.com/Avishka-55/zaptune/releases/latest" target="_blank" rel="noopener noreferrer">Latest Release APK</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

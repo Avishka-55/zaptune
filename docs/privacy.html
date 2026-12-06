@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — ZapTune</title>
+  <meta name="description" content="ZapTune collects nothing. Zero analytics, zero ad SDKs, zero servers. Everything stays on your device." />
+  <meta name="theme-color" content="#090a12" />
+  <link rel="icon" type="image/png" href="./assets/icons/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles/main.css" />
+</head>
+<body>
+  <div class="ambient-canvas" aria-hidden="true">
+    <div class="ambient-grid"></div>
+    <div class="ambient-orb ambient-orb--orange"></div>
+    <div class="ambient-orb ambient-orb--pink"></div>
+  </div>
+
+  <header class="navbar">
+    <div class="container navbar__inner">
+      <a class="brand" href="./index.html" aria-label="ZapTune Home">
+        <img class="brand__icon" src="./assets/icons/icon-rounded-square.png" alt="ZapTune icon" width="38" height="38" />
+        <span>Zap<span class="gradient-text">Tune</span></span>
+        <span class="brand__tag">v1.6.3</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="./index.html#screenshots">Preview</a>
+        <a href="./index.html#features">Features</a>
+        <a href="./index.html#platforms">Platforms</a>
+        <a href="./index.html#download">Download</a>
+        <a href="./privacy.html" class="is-active">Privacy</a>
+      </nav>
+
+      <div class="nav-actions nav-actions--doc">
+        <a class="btn btn--secondary btn--sm" href="./index.html">← Home</a>
+        <a
+          class="btn btn--primary btn--sm"
+          href="https://github.com/Avishka-55/zaptune/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-apk-link
+        >Download APK</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="doc-hero">
+      <div class="container">
+        <span class="eyebrow">100% On-Device Privacy</span>
+        <h1>ZapTune Privacy Policy</h1>
+        <p>Last updated: 29 November 2026</p>
+      </div>
+    </section>
+
+    <section class="doc-body">
+      <div class="container">
+        <article class="doc-card">
+          <h2>What ZapTune collects</h2>
+          <p>
+            <strong>Nothing.</strong> ZapTune does not collect, store, transmit, or share any personal information.
+            There is no user account, no analytics, no advertising SDK, and no third-party tracking in the app.
+          </p>
+
+          <h2>What stays on your device</h2>
+          <ul>
+            <li>
+              Videos, music, and files you download are saved locally on your device
+              (<code>Downloads/ZapTune</code>) and never leave it.
+            </li>
+            <li>
+              If you sign in to YouTube inside the app or import <code>cookies.txt</code>, your Google account and
+              login cookies stay strictly on your device. ZapTune does not send them to any server of its own,
+              because there is no server.
+            </li>
+            <li>
+              Your YouTube watch history, bookmarks, search history, and custom playlists are stored locally on your
+              device to power private on-device recommendations.
+            </li>
+          </ul>
+
+          <h2>Network use</h2>
+          <p>
+            The app connects to the internet only to fetch the videos, music, synced lyrics (via LRCLIB), sponsor
+            timestamps (via SponsorBlock when enabled), pages you explicitly ask for, and optional GitHub update
+            checks for ZapTune and <code>yt-dlp</code> — directly from those services.
+          </p>
+
+          <h2>Children</h2>
+          <p>
+            ZapTune is not directed at children under 13, and it knowingly collects no information from anyone.
+          </p>
+
+          <h2>Changes</h2>
+          <p>
+            If this policy ever changes, the updated version will be posted here and in the official
+            <a href="https://github.com/Avishka-55/zaptune/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">
+              ZapTune GitHub repository
+            </a>.
+          </p>
+
+          <h2>Contact</h2>
+          <p>
+            Avishka — <a href="mailto:adminbypassx@gmail.com">adminbypassx@gmail.com</a>
+          </p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__bottom" style="border-top: none; padding-top: 0;">
+        <span>© 2026 ZapTune · Open-Source Software under GNU GPL-3.0</span>
+        <div style="display: flex; gap: 18px;">
+          <a href="./index.html">Home</a>
+          <a href="https://github.com/Avishka-55/zaptune" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/Avishka-55/zaptune/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0 License</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZapTune — Fast Android Media Downloader, Ad-Free YouTube &amp; Offline Music Player</title>
+  <meta
+    name="description"
+    content="Download videos, reels, audio, and playlists from 1,750+ websites on Android — paired with an ad-free YouTube client, offline Music Player with live synced lyrics, and WhatsApp Status saver. 100% on-device, zero ads, open-source GPLv3."
+  />
+  <meta name="theme-color" content="#090a12" />
+  <meta name="keywords" content="ZapTune, Android downloader, yt-dlp Android, ad-free YouTube, offline music player, synced lyrics, WhatsApp status saver, open source Android app" />
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="ZapTune — 1,750+ Sites Downloader · Ad-Free YouTube · Offline Music Player" />
+  <meta
+    property="og:description"
+    content="100% on-device Android media suite powered by Kotlin InnerTube, CPython 3.13, yt-dlp, QuickJS, FFmpeg, and Media3 ExoPlayer. Zero ads, zero tracking."
+  />
+  <meta property="og:image" content="./assets/icons/icon-512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ZapTune for Android (v1.6.3)" />
+  <meta
+    name="twitter:description"
+    content="Download media from 1,750+ sites, stream YouTube ad-free with SponsorBlock, and play 26+ audio formats with live synced lyrics."
+  />
+
+  <link rel="icon" type="image/png" href="./assets/icons/favicon.png" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-rounded-square.png" />
+  <link rel="manifest" href="./site.webmanifest" />
+
+  <!-- Fonts with instant fallback -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./styles/main.css?v=8" />
+</head>
+<body>
+  <!-- Ambient Background -->
+  <div class="ambient-canvas" aria-hidden="true">
+    <div class="ambient-grid"></div>
+    <div class="ambient-orb ambient-orb--orange"></div>
+    <div class="ambient-orb ambient-orb--pink"></div>
+    <div class="ambient-orb ambient-orb--purple"></div>
+  </div>
+
+  <!-- Navigation Bar -->
+  <header class="navbar">
+    <div class="container navbar__inner">
+      <a class="brand" href="#top" aria-label="ZapTune Home">
+        <img
+          class="brand__icon"
+          src="./assets/icons/icon-rounded-square.png"
+          alt="ZapTune icon"
+          width="38"
+          height="38"
+        />
+        <span>Zap<span class="gradient-text">Tune</span></span>
+        <span class="brand__tag" data-release-version>v1.6.3</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#screenshots">Preview</a>
+        <a href="#features">Features</a>
+        <a href="#platforms">Platforms</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#download">Download</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a
+          class="nav-github"
+          href="https://github.com/Avishka-55/zaptune"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="ZapTune on GitHub"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+          <span>GitHub</span>
+        </a>
+        <a
+          class="btn btn--primary btn--sm"
+          href="https://github.com/Avishka-55/zaptune/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-apk-link
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Download APK</span>
+        </a>
+        <button
+          class="nav-toggle"
+          id="navToggle"
+          type="button"
+          aria-label="Open menu"
+          aria-expanded="false"
+          aria-controls="mobileDrawer"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Navigation Drawer -->
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <div class="mobile-drawer__links">
+      <a href="#screenshots">Preview</a>
+      <a href="#features">Features</a>
+      <a href="#platforms">Platforms</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#download">Download</a>
+      <a href="#faq">FAQ</a>
+      <a href="./privacy.html">Privacy</a>
+      <a href="https://github.com/Avishka-55/zaptune" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    </div>
+    <a
+      class="btn btn--primary mobile-drawer__cta"
+      href="https://github.com/Avishka-55/zaptune/releases/latest"
+      target="_blank"
+      rel="noopener noreferrer"
+      data-apk-link
+    >
+      Download Latest APK (<span data-release-version>v1.6.3</span>)
+    </a>
+  </div>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero__grid">
+        <div class="hero__content">
+          <h1 class="hero__title">
+            Download <span class="gradient-text">1,750+ Sites</span>.<br />
+            Stream YouTube Ad-Free.<br />
+            Play Everything Offline.
+          </h1>
+
+          <p class="hero__subtitle hero__subtitle--long">
+            ZapTune combines a blazing multi-connection media downloader, a native InnerTube YouTube client
+            with SponsorBlock &amp; screen-off audio, a 26+ format offline Music Player with live synced lyrics,
+            and a 60fps WhatsApp Status saver — running <strong>100% locally on your Android device</strong>.
+          </p>
+          <p class="hero__subtitle hero__subtitle--short">
+            Ad-free YouTube, offline music with live lyrics, and a Status saver — running
+            <strong>100% locally on your Android device</strong>.
+          </p>
+
+          <div class="hero__ctas">
+            <a
+              class="btn btn--primary btn--lg"
+              href="https://github.com/Avishka-55/zaptune/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-apk-link
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>Download APK <span data-release-version>v1.6.3</span></span>
+            </a>
+
+            <a class="btn btn--secondary btn--lg" href="#download">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <polyline points="9 12 11 14 15 10" />
+              </svg>
+              <span>Verify SHA-256 &amp; QR</span>
+            </a>
+
+            <a
+              class="btn btn--secondary btn--lg"
+              href="https://github.com/Avishka-55/zaptune"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>Source Code</span>
+            </a>
+          </div>
+
+          <div class="hero__apk-meta">
+            <span>Size: <strong data-release-size>39.5 MB</strong></span>
+            <span>·</span>
+            <span>Arch: <strong>ARM64 &amp; ARMv7 32-bit</strong></span>
+            <span>·</span>
+            <span>Requires: <strong>Android 5.0+ (API 21)</strong></span>
+            <span>·</span>
+            <span>Cost: <strong>Free &amp; Zero Ads</strong></span>
+          </div>
+
+          <div class="hero__stats" aria-label="Key metrics">
+            <div class="stat-chip">
+              <span class="stat-chip__value">1,755</span>
+              <span class="stat-chip__label">yt-dlp Extractors</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-chip__value">26+</span>
+              <span class="stat-chip__label">Audio Formats</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-chip__value">10×</span>
+              <span class="stat-chip__label">Fast M4A Copy</span>
+            </div>
+            <div class="stat-chip">
+              <span class="stat-chip__value">0</span>
+              <span class="stat-chip__label">Trackers or Servers</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Device Showcase -->
+        <div class="hero__showcase">
+          <div class="phone-stage">
+            <div class="phone-stage__glow" aria-hidden="true"></div>
+            <div class="phone-frame" aria-label="Interactive ZapTune app preview">
+              <div class="phone-frame__speaker" aria-hidden="true"></div>
+              <div class="phone-frame__screen" id="heroPhoneScreen">
+                <img
+                  src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/01-home.jpg"
+                  alt="ZapTune Home and Quick Grab Sites screen"
+                  class="is-active"
+                  data-screen-index="0"
+                />
+                <img
+                  src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/02-youtube-feed.jpg"
+                  alt="Ad-Free YouTube For You feed inside ZapTune"
+                  data-screen-index="1"
+                />
+                <img
+                  src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/03-downloads.jpg"
+                  alt="Parallel playlist and media download manager"
+                  data-screen-index="2"
+                />
+                <img
+                  src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/04-music-player.jpg"
+                  alt="Dynamic-color offline Music Player with waveform"
+                  data-screen-index="3"
+                />
+                <img
+                  src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/05-live-lyrics.jpg"
+                  alt="Live synced LRCLIB lyrics with timing adjustment"
+                  data-screen-index="4"
+                />
+                <button
+                  class="phone-frame__expand"
+                  id="heroExpandBtn"
+                  type="button"
+                  aria-label="Inspect full-size screenshot"
+                  title="Expand screenshot"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="15 3 21 3 21 9" />
+                    <polyline points="9 21 3 21 3 15" />
+                    <line x1="21" y1="3" x2="14" y2="10" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="phone-controls" id="heroPhonePills" role="tablist" aria-label="App screen selector">
+            <button class="phone-pill is-active" type="button" data-phone-tab="0" role="tab" aria-selected="true">Quick Grab</button>
+            <button class="phone-pill" type="button" data-phone-tab="1" role="tab" aria-selected="false">YouTube</button>
+            <button class="phone-pill" type="button" data-phone-tab="2" role="tab" aria-selected="false">Downloads</button>
+            <button class="phone-pill" type="button" data-phone-tab="3" role="tab" aria-selected="false">Music Player</button>
+            <button class="phone-pill" type="button" data-phone-tab="4" role="tab" aria-selected="false">Live Lyrics</button>
+          </div>
+
+          <div class="phone-caption" id="heroPhoneCaption">
+            Paste any link, search YouTube, or browse Quick Grab Sites in one tap.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Official Animated Banner Strip -->
+    <section class="banner-showcase" aria-label="ZapTune project banner">
+      <div class="container">
+        <div class="banner-card">
+          <img
+            src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/hero-banner.svg"
+            alt="ZapTune — 1,750+ Sites Downloader, Ad-Free YouTube, and Offline Music Player"
+            loading="lazy"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- App Preview Gallery -->
+    <section class="section" id="screenshots">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">App Preview</span>
+          <h2>Crafted for <span class="gradient-text">speed, clarity, and control</span></h2>
+          <p>
+            Every screen inside ZapTune is built natively in Kotlin — zero sluggish wrappers, dark-first ergonomics,
+            and instant transitions between grabbing, streaming, and listening offline. Click any screen to inspect.
+          </p>
+        </div>
+
+        <div class="gallery-grid" id="galleryGrid">
+          <button class="shot-card" type="button" data-lightbox-index="0">
+            <div class="shot-card__media">
+              <img src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/01-home.jpg" alt="Quick Grab and Sites home screen" loading="lazy" />
+              <span class="shot-card__zoom">Zoom ↗</span>
+            </div>
+            <h3 class="shot-card__title">Quick Grab &amp; Sites</h3>
+            <p class="shot-card__desc">Clipboard detection, smart search bar, and 1-tap built-in site cards.</p>
+          </button>
+
+          <button class="shot-card" type="button" data-lightbox-index="1">
+            <div class="shot-card__media">
+              <img src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/02-youtube-feed.jpg" alt="Ad-free YouTube For You feed" loading="lazy" />
+              <span class="shot-card__zoom">Zoom ↗</span>
+            </div>
+            <h3 class="shot-card__title">Ad-Free YouTube Feed</h3>
+            <p class="shot-card__desc">Native InnerTube For You, Saved, History, Queue, and 1-tap Save.</p>
+          </button>
+
+          <button class="shot-card" type="button" data-lightbox-index="2">
+            <div class="shot-card__media">
+              <img src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/03-downloads.jpg" alt="Parallel Downloads Manager" loading="lazy" />
+              <span class="shot-card__zoom">Zoom ↗</span>
+            </div>
+            <h3 class="shot-card__title">Parallel Downloads</h3>
+            <p class="shot-card__desc">Multi-track playlist progress, speed/ETA telemetry, pause &amp; resume.</p>
+          </button>
+
+          <button class="shot-card" type="button" data-lightbox-index="3">
+            <div class="shot-card__media">
+              <img src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/04-music-player.jpg" alt="Dynamic-color offline Music Player" loading="lazy" />
+              <span class="shot-card__zoom">Zoom ↗</span>
+            </div>
+            <h3 class="shot-card__title">Dynamic Music Player</h3>
+            <p class="shot-card__desc">Cover-art palette theming, animated waveform, EQ &amp; YouTube bridge.</p>
+          </button>
+
+          <button class="shot-card" type="button" data-lightbox-index="4">
+            <div class="shot-card__media">
+              <img src="https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots/05-live-lyrics.jpg" alt="Live synced LRCLIB lyrics screen" loading="lazy" />
+              <span class="shot-card__zoom">Zoom ↗</span>
+            </div>
+            <h3 class="shot-card__title">Live Synced Lyrics</h3>
+            <p class="shot-card__desc">Real-time scrolling LRCLIB lyrics with -½s / +½s sync &amp; tap-to-seek.</p>
+          </button>
+        </div>
+
+        <div class="screenshots-status">
+          <div class="hero__status-pill">
+            <span class="hero__status-dot" aria-hidden="true"></span>
+            <span>
+              <strong data-release-version>v1.6.3</strong> Signed Universal APK · Android 5.0 – 16 · GPLv3
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Core Feature Pillars -->
+    <section class="section section--tinted" id="features">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Four Pillars, One App</span>
+          <h2>Everything media needs on Android — <span class="gradient-text">built in</span></h2>
+          <p>
+            Switch between ZapTune's four core modules below to explore the underlying engineering and daily conveniences.
+          </p>
+        </div>
+
+        <div class="feature-tabs" role="tablist" aria-label="Feature pillars">
+          <button class="feature-tab is-active" type="button" data-feature-tab="engine" role="tab" aria-selected="true">
+            <span>⚡</span> Download Engine
+          </button>
+          <button class="feature-tab" type="button" data-feature-tab="youtube" role="tab" aria-selected="false">
+            <span>📺</span> Ad-Free YouTube
+          </button>
+          <button class="feature-tab" type="button" data-feature-tab="music" role="tab" aria-selected="false">
+            <span>🎵</span> Music &amp; Lyrics
+          </button>
+          <button class="feature-tab" type="button" data-feature-tab="storage" role="tab" aria-selected="false">
+            <span>📁</span> Storage, Status &amp; Updater
+          </button>
+        </div>
+
+        <!-- Tab 1: Download Engine -->
+        <div class="feature-panel is-active" data-feature-panel="engine">
+          <div class="bento-grid">
+            <article class="feature-card feature-card--wide">
+              <div class="feature-card__icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+              </div>
+              <h3>Unthrottled Multi-Connection Chunking</h3>
+              <p>
+                ZapTune's Tier-1 Kotlin downloader splits streams using <code>&amp;range=start-end</code>
+                (<code>1–2 MB</code> slices) over parallel OkHttp connections alongside <code>-N 6</code>
+                fragmented fetching — maxing out your Wi-Fi or 5G bandwidth without artificial speed caps.
+              </p>
+              <div class="pill-list">
+                <span class="mini-pill mini-pill--accent">1–2 MB Byte Ranges</span>
+                <span class="mini-pill">-N 6 Fragmented</span>
+                <span class="mini-pill">Auto / 1–6 Parallel Queue</span>
+              </div>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--pink">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="2" y1="12" x2="22" y2="12" />
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                </svg>
+              </div>
+              <h3>1,755 Sites Built Locally</h3>
+              <p>
+                Embedded <strong>CPython 3.13 + yt-dlp + QuickJS + FFmpeg</strong> execute right inside the app for
+                YouTube, TikTok, Instagram, Facebook, X, Reddit, SoundCloud, Vimeo, Twitch, and 1,740+ more extractors.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--green">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 18V5l12-2v13" />
+                  <circle cx="6" cy="18" r="3" />
+                  <circle cx="18" cy="16" r="3" />
+                </svg>
+              </div>
+              <h3>Fast M4A (~10×) &amp; Universal MP3</h3>
+              <p>
+                Default <strong>Fast M4A</strong> uses zero-transcode <code>ffmpeg -c:a copy</code> to preserve native AAC
+                quality with embedded cover art &amp; metadata. Prefer MP3? Switch to bundled <strong>LAME MP3</strong> in Settings.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--purple">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 11 12 14 22 4" />
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                </svg>
+              </div>
+              <h3>Interactive Playlist Item Picker</h3>
+              <p>
+                Search, filter, select all, or hand-pick exact songs and videos inside massive playlists before downloading —
+                no forced all-or-nothing batch downloads.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="6" y="4" width="4" height="16" />
+                  <rect x="14" y="4" width="4" height="16" />
+                </svg>
+              </div>
+              <h3>Pause, Resume &amp; Screen-Off Persistence</h3>
+              <p>
+                Partial <code>.part</code> resume, foreground <code>WakeLock</code> + <code>WifiLock</code>,
+                Android Share Sheet (<strong>Share → ZapTune</strong>), and resilient recovery across network blips.
+              </p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Tab 2: Ad-Free YouTube -->
+        <div class="feature-panel" data-feature-panel="youtube">
+          <div class="bento-grid">
+            <article class="feature-card feature-card--wide">
+              <div class="feature-card__icon feature-card__icon--pink">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+              </div>
+              <h3>Native InnerTube Client — Zero Ads, Zero WebView Overhead</h3>
+              <p>
+                Browse Trending, Music, Channels, Search Autocomplete, and Playlists directly through native Kotlin InnerTube
+                rendering — completely free of pre-roll, mid-roll, and banner ads. Includes a private on-device
+                <strong>For You</strong> feed computed locally from your watch history, bookmarks, and searches.
+              </p>
+              <div class="pill-list">
+                <span class="mini-pill mini-pill--accent">Native InnerTube</span>
+                <span class="mini-pill">On-Device For You</span>
+                <span class="mini-pill">No Telemetry</span>
+              </div>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--green">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  <path d="m9 12 2 2 4-4" />
+                </svg>
+              </div>
+              <h3>SponsorBlock Built In</h3>
+              <p>
+                Automatically skips in-video sponsor segments and intros via community SponsorBlock timestamps —
+                toggleable anytime in Settings.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--purple">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                  <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+                </svg>
+              </div>
+              <h3>True Screen-Off Background Audio &amp; PiP</h3>
+              <p>
+                Locks out video frames when your screen turns off so you only stream audio (saving data and battery).
+                Also includes Picture-in-Picture, speed controls, quality picker, and closed captions.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                </svg>
+              </div>
+              <h3>Shared Sleep Timer (Minutes &amp; End of Track)</h3>
+              <p>
+                Fall asleep to podcasts or playlists with a lightweight Sleep Timer supporting custom minute countdowns
+                or clean <strong>End of Track</strong> pause.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--pink">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+                </svg>
+              </div>
+              <h3>1-Tap Link Actions &amp; "Open With"</h3>
+              <p>
+                Paste any YouTube video or playlist link (or open <code>youtu.be</code> / <code>youtube.com</code> links directly
+                into ZapTune) to Watch, Listen Audio, Watch Playlist, or Select Items.
+              </p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Tab 3: Music & Lyrics -->
+        <div class="feature-panel" data-feature-panel="music">
+          <div class="bento-grid">
+            <article class="feature-card feature-card--wide">
+              <div class="feature-card__icon feature-card__icon--purple">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="5.5" cy="17.5" r="2.5" />
+                  <circle cx="17.5" cy="15.5" r="2.5" />
+                  <path d="M8 17V5l12-2v12" />
+                </svg>
+              </div>
+              <h3>26+ Audio Formats via Media3 ExoPlayer + MIDI/OEM Fallback</h3>
+              <p>
+                Play virtually every audio file on your device — from everyday <code>MP3</code>, <code>M4A</code>,
+                and <code>OPUS</code> to lossless <code>FLAC</code>, <code>ALAC</code>, <code>WAV</code>,
+                <code>AIFF</code>, surround <code>AC3</code>/<code>EAC3</code>, and <code>MIDI</code>. Registered as a
+                <strong>System Default Audio Player</strong> for file managers and other apps.
+              </p>
+              <div class="pill-list">
+                <span class="mini-pill mini-pill--accent">FLAC / ALAC / WAV</span>
+                <span class="mini-pill">MP3 / M4A / OPUS</span>
+                <span class="mini-pill">AC3 / EAC3 / MIDI</span>
+              </div>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--pink">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" y1="19" x2="12" y2="22" />
+                </svg>
+              </div>
+              <h3>Live Synced LRCLIB Lyrics</h3>
+              <p>
+                Auto-fetches time-synced lyrics via LRCLIB with smooth lyric highlighting, tap-any-line to seek,
+                and instant <code>-½s</code> / <code>+½s</code> offset fine-tuning.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="13.5" cy="6.5" r=".5" />
+                  <circle cx="17.5" cy="10.5" r=".5" />
+                  <circle cx="8.5" cy="7.5" r=".5" />
+                  <circle cx="6.5" cy="12.5" r=".5" />
+                  <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
+                </svg>
+              </div>
+              <h3>Dynamic Album-Art Theming &amp; Waveform</h3>
+              <p>
+                Extracts dominant cover-art colors to adapt the player backdrop in real time, paired with a live
+                animated audio waveform (<code>AudioWaveView</code>).
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--green">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  <polyline points="15 3 21 3 21 9" />
+                  <line x1="10" y1="14" x2="21" y2="3" />
+                </svg>
+              </div>
+              <h3>Local ↔ YouTube Bridge</h3>
+              <p>
+                Tap <strong>Watch on YouTube ↗</strong> on any local song (or long-press for instant playback) to jump
+                straight to its official music video without searching manually.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--purple">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="4" y1="21" x2="4" y2="14" />
+                  <line x1="4" y1="10" x2="4" y2="3" />
+                  <line x1="12" y1="21" x2="12" y2="12" />
+                  <line x1="12" y1="8" x2="12" y2="3" />
+                  <line x1="20" y1="21" x2="20" y2="16" />
+                  <line x1="20" y1="12" x2="20" y2="3" />
+                  <line x1="1" y1="14" x2="7" y2="14" />
+                  <line x1="9" y1="8" x2="15" y2="8" />
+                  <line x1="17" y1="16" x2="23" y2="16" />
+                </svg>
+              </div>
+              <h3>Folders, Playlists, EQ &amp; Bluetooth Controls</h3>
+              <p>
+                Scans internal storage &amp; SD cards (ignoring call-recording clutter), offers custom playlists, A–Z fast scroller,
+                system Equalizer shortcut, and lock-screen / headset <code>MediaSession</code> controls.
+              </p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Tab 4: Storage, Status & Self-Updater -->
+        <div class="feature-panel" data-feature-panel="storage">
+          <div class="bento-grid">
+            <article class="feature-card feature-card--wide">
+              <div class="feature-card__icon feature-card__icon--green">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                </svg>
+              </div>
+              <h3>Clean On-Demand Storage Under Downloads/ZapTune/</h3>
+              <p>
+                No cluttered root directories. ZapTune creates platform folders only when you actually download from
+                them (<code>YouTube/Video/</code>, <code>YouTube/Audio/</code>, <code>YouTube/&lt;Playlist&gt;/</code>,
+                <code>TikTok/</code>, <code>Instagram/</code>, <code>WhatsApp Status/</code>, and more). Any older downloads
+                in <code>Downloads/GrabAll/</code> stay untouched and remain playable in the Music tab.
+              </p>
+              <div class="pill-list">
+                <span class="mini-pill mini-pill--accent">MediaStore Scoped Storage</span>
+                <span class="mini-pill">SD Card Compatible</span>
+                <span class="mini-pill">Zero Empty Folders</span>
+              </div>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--green">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+              </div>
+              <h3>60fps WhatsApp Status Viewer &amp; Saver</h3>
+              <p>
+                Browse cached WhatsApp photo &amp; video statuses smoothly in dedicated tabs, preview full-screen in-app,
+                and save permanently in one tap — works on Android 11+ via Storage Access Framework.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="23 4 23 10 17 10" />
+                  <polyline points="1 20 1 14 7 14" />
+                  <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+                </svg>
+              </div>
+              <h3>In-App yt-dlp Self-Updater</h3>
+              <p>
+                When sites update their video extractors, update <code>yt-dlp</code> (Stable or Nightly) directly from
+                GitHub inside Settings — zero APK reinstall needed.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--pink">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </div>
+              <h3>Optional Local Cookies &amp; YouTube Sign-In</h3>
+              <p>
+                Import <code>cookies.txt</code> locally or sign in inside ZapTune for age-restricted videos, VPN playback,
+                or private playlists. Credentials never leave your phone.
+              </p>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-card__icon feature-card__icon--purple">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+              </div>
+              <h3>Non-Annoying Release Checker</h3>
+              <p>
+                Silently checks official GitHub releases at most once every 24 hours — showing a quiet badge in Settings
+                with direct APK download when a new ZapTune version drops.
+              </p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supported Platforms & Audio Formats Explorer -->
+    <section class="section" id="platforms">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">1,750+ Supported Websites</span>
+          <h2>One link box for <span class="gradient-text">every platform you use</span></h2>
+          <p>
+            Paste any link, share directly via Android's Share Sheet, or browse inside Quick Sites. Filter below to inspect
+            what ZapTune grabs and where each file is organized.
+          </p>
+        </div>
+
+        <div class="explorer-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="search"
+              id="platformSearch"
+              placeholder="Search platforms (e.g. YouTube, FLAC, Reels, Reddit, Status...)"
+              aria-label="Search supported platforms"
+            />
+          </div>
+
+          <div class="filter-chips" role="group" aria-label="Filter platforms by category">
+            <button class="filter-chip is-active" type="button" data-platform-filter="all">All (1,755)</button>
+            <button class="filter-chip" type="button" data-platform-filter="video">Video &amp; Streaming</button>
+            <button class="filter-chip" type="button" data-platform-filter="social">Social &amp; Reels</button>
+            <button class="filter-chip" type="button" data-platform-filter="audio">Audio &amp; Music</button>
+          </div>
+        </div>
+
+        <div class="platforms-grid" id="platformsGrid">
+          <article class="platform-card" data-category="video audio">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">YouTube &amp; YT Music</span>
+                <span class="platform-card__badge">Tier-1 Fast</span>
+              </div>
+              <p class="platform-card__desc">Videos up to 4K/H.264 MP4, Shorts, Fast M4A / MP3 audio, and full or selected playlists.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/YouTube/</span>
+          </article>
+
+          <article class="platform-card" data-category="social video">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">TikTok</span>
+                <span class="platform-card__badge">Quick Site</span>
+              </div>
+              <p class="platform-card__desc">Short videos and extracted audio saved cleanly from pasted or browsed links.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/TikTok/</span>
+          </article>
+
+          <article class="platform-card" data-category="social video">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">Instagram</span>
+                <span class="platform-card__badge">Quick Site</span>
+              </div>
+              <p class="platform-card__desc">Reels, feed videos, posts, and audio tracks via share sheet or built-in browser.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/Instagram/</span>
+          </article>
+
+          <article class="platform-card" data-category="social video">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">Facebook</span>
+                <span class="platform-card__badge">Quick Site</span>
+              </div>
+              <p class="platform-card__desc">Public videos, Facebook Reels, and Watch clips saved directly as MP4 or audio.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/Facebook/</span>
+          </article>
+
+          <article class="platform-card" data-category="social video audio">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">X (Twitter)</span>
+                <span class="platform-card__badge">yt-dlp</span>
+              </div>
+              <p class="platform-card__desc">Embedded videos, animated GIF clips, and Spaces audio recordings.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/X/</span>
+          </article>
+
+          <article class="platform-card" data-category="social video">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">Reddit</span>
+                <span class="platform-card__badge">Auto-Mux</span>
+              </div>
+              <p class="platform-card__desc">Reddit <code>v.redd.it</code> videos automatically merged with their separate audio streams.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/Reddit/</span>
+          </article>
+
+          <article class="platform-card" data-category="audio">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">SoundCloud</span>
+                <span class="platform-card__badge">Audio</span>
+              </div>
+              <p class="platform-card__desc">Individual tracks, DJ sets, and full playlists with cover artwork and metadata.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/SoundCloud/</span>
+          </article>
+
+          <article class="platform-card" data-category="video">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">Twitch · Vimeo · Dailymotion</span>
+                <span class="platform-card__badge">HD / VOD</span>
+              </div>
+              <p class="platform-card__desc">Stream VODs, gaming clips, creative showcases, and HD videos organized per site.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/Twitch|Vimeo|Dailymotion/</span>
+          </article>
+
+          <article class="platform-card" data-category="social">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">WhatsApp Status</span>
+                <span class="platform-card__badge">60fps Built-In</span>
+              </div>
+              <p class="platform-card__desc">Dedicated Images &amp; Videos viewer with full-screen preview and 1-tap permanent save.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/WhatsApp Status/</span>
+          </article>
+
+          <article class="platform-card" data-category="social video">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">Pinterest · Threads · Snapchat</span>
+                <span class="platform-card__badge">yt-dlp</span>
+              </div>
+              <p class="platform-card__desc">Video pins, Threads media clips, and public Spotlight / Snapchat stories.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/Pinterest|Threads|Snapchat/</span>
+          </article>
+
+          <article class="platform-card" data-category="video social audio">
+            <div>
+              <div class="platform-card__top">
+                <span class="platform-card__name">+ 1,740 More Sites</span>
+                <span class="platform-card__badge">1,755 Total</span>
+              </div>
+              <p class="platform-card__desc">Any supported extractor in the bundled, self-updating <code>yt-dlp</code> engine works out of the box.</p>
+            </div>
+            <span class="platform-card__path">Downloads/ZapTune/Other/</span>
+          </article>
+        </div>
+
+        <div class="empty-state" id="platformsEmpty" hidden>
+          No flagship card matches that query — remember ZapTune also includes <strong>1,755 total extractors</strong> via <code>yt-dlp</code>, so paste any URL directly into the app!
+        </div>
+
+        <!-- Supported Audio Formats Box -->
+        <div class="formats-box">
+          <div class="formats-box__head">
+            <div>
+              <h3>26+ Built-In Offline Music Player Formats</h3>
+              <p>Powered by AndroidX Media3 ExoPlayer with automatic MediaPlayer fallback for MIDI and OEM codecs.</p>
+            </div>
+            <span class="mini-pill mini-pill--accent">System Default Audio Player</span>
+          </div>
+
+          <div class="formats-groups">
+            <div class="format-group">
+              <h4 class="format-group__title">Lossless &amp; Hi-Res</h4>
+              <div class="format-badges">
+                <span class="format-badge format-badge--hires">FLAC</span>
+                <span class="format-badge format-badge--hires">ALAC</span>
+                <span class="format-badge format-badge--hires">WAV</span>
+                <span class="format-badge format-badge--hires">AIFF</span>
+                <span class="format-badge format-badge--hires">AIF</span>
+                <span class="format-badge format-badge--hires">MKA</span>
+              </div>
+            </div>
+
+            <div class="format-group">
+              <h4 class="format-group__title">Mainstream &amp; Streaming</h4>
+              <div class="format-badges">
+                <span class="format-badge">MP3</span>
+                <span class="format-badge">M4A</span>
+                <span class="format-badge">M4B</span>
+                <span class="format-badge">M4P</span>
+                <span class="format-badge">AAC</span>
+                <span class="format-badge">ADTS</span>
+                <span class="format-badge">OGG</span>
+                <span class="format-badge">OGA</span>
+                <span class="format-badge">OPUS</span>
+                <span class="format-badge">WEBA</span>
+                <span class="format-badge">WMA</span>
+                <span class="format-badge">MP2</span>
+                <span class="format-badge">MPGA</span>
+              </div>
+            </div>
+
+            <div class="format-group">
+              <h4 class="format-group__title">Surround, Voice &amp; Synth</h4>
+              <div class="format-badges">
+                <span class="format-badge format-badge--legacy">AC3</span>
+                <span class="format-badge format-badge--legacy">EAC3</span>
+                <span class="format-badge format-badge--legacy">AMR</span>
+                <span class="format-badge format-badge--legacy">AWB</span>
+                <span class="format-badge format-badge--legacy">3GA</span>
+                <span class="format-badge format-badge--legacy">MID</span>
+                <span class="format-badge format-badge--legacy">MIDI</span>
+                <span class="format-badge format-badge--legacy">3GP</span>
+                <span class="format-badge format-badge--legacy">WEBM</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture & Privacy Guarantee -->
+    <section class="section section--tinted" id="architecture">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Two-Tier On-Device Architecture</span>
+          <h2>Built like a <span class="gradient-text">desktop media pipeline</span>, packaged for Android</h2>
+          <p>
+            ZapTune pairs a native Kotlin acceleration tier with an embedded CPython 3.13 + QuickJS + FFmpeg runtime
+            extracted cleanly to <code>nativeLibraryDir</code> for Android 10–16 W^X SELinux compliance.
+          </p>
+        </div>
+
+        <div class="arch-flow">
+          <div class="arch-node">
+            <div class="arch-node__step">01 · Interface</div>
+            <h3>ZapTune Native UI</h3>
+            <p>Grab Home, Ad-Free YouTube Hub, Offline Music Player, Downloads Queue &amp; 60fps Status Saver.</p>
+          </div>
+          <div class="arch-node">
+            <div class="arch-node__step">02 · Tier 1 Fast Path</div>
+            <h3>Kotlin + InnerTube</h3>
+            <p>Native YouTube InnerTube API + multi-range OkHttp (<code>1–2 MB</code> chunks) for peak Wi-Fi speed.</p>
+          </div>
+          <div class="arch-node">
+            <div class="arch-node__step">03 · Tier 2 Fallback</div>
+            <h3>CPython 3.13 + yt-dlp</h3>
+            <p>Bundled Python 3.13, QuickJS challenge solver &amp; self-updating <code>yt-dlp</code> handle 1,755 sites.</p>
+          </div>
+          <div class="arch-node">
+            <div class="arch-node__step">04 · Convert Pool</div>
+            <h3>Bundled FFmpeg &amp; LAME</h3>
+            <p>Decoupled encoding/muxing pool runs Fast M4A copy, LAME MP3, or H.264/AAC MP4 muxing without stalling downloads.</p>
+          </div>
+          <div class="arch-node">
+            <div class="arch-node__step">05 · Publish &amp; Play</div>
+            <h3>MediaStore + ExoPlayer</h3>
+            <p>Publishes cleanly to <code>Downloads/ZapTune/</code> and plays back via Media3 + LRCLIB + MediaSession.</p>
+          </div>
+        </div>
+
+        <div class="privacy-banner">
+          <div>
+            <h3>Zero Servers. Zero Analytics. Your Media Stays Yours.</h3>
+            <p>
+              ZapTune has no backend server, no account system, and no advertising or telemetry SDK.
+              Optional YouTube sign-in cookies and downloads stay strictly on your phone. Read the full
+              <a href="./privacy.html" style="color: #86efac; text-decoration: underline;">Privacy Policy</a>.
+            </p>
+          </div>
+          <div class="privacy-checklist">
+            <div class="privacy-item">✓ Zero Ad SDKs</div>
+            <div class="privacy-item">✓ Zero Telemetry</div>
+            <div class="privacy-item">✓ No Remote Server</div>
+            <div class="privacy-item">✓ GPLv3 Open Source</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Download & Verification Hub -->
+    <section class="section" id="download">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Download &amp; Verify</span>
+          <h2>Get <span class="gradient-text">ZapTune</span> on your Android phone</h2>
+          <p>
+            ZapTune distributes signed universal APKs directly from GitHub Releases — supporting both 64-bit ARM64 and
+            32-bit ARMv7 devices from Android 5.0 through Android 16.
+          </p>
+        </div>
+
+        <div class="download-grid">
+          <div class="release-card">
+            <div>
+              <div class="release-card__head">
+                <div class="release-card__title-wrap">
+                  <img
+                    class="release-card__icon"
+                    src="./assets/icons/icon-rounded-square.png"
+                    alt="ZapTune app icon"
+                    width="56"
+                    height="56"
+                  />
+                  <div>
+                    <h3>ZapTune <span data-release-version>v1.6.3</span></h3>
+                    <div class="release-card__subtitle">
+                      Official Universal Signed APK · <span data-release-date>Nov 30, 2026</span>
+                    </div>
+                  </div>
+                </div>
+                <span class="release-badge" id="releaseStatusBadge">Latest Release · Verified</span>
+              </div>
+
+              <div class="specs-table" style="margin-top: 22px;">
+                <div class="spec-item">
+                  <span class="spec-item__label">File Name</span>
+                  <span class="spec-item__val" data-release-filename>ZapTune-v1.6.3.apk</span>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-item__label">Download Size</span>
+                  <span class="spec-item__val" data-release-size>39.5 MB (41,403,106 B)</span>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-item__label">Android Compatibility</span>
+                  <span class="spec-item__val">Android 5.0 (API 21) – Android 16</span>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-item__label">Architectures</span>
+                  <span class="spec-item__val">arm64-v8a &amp; armeabi-v7a</span>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-item__label">Package ID</span>
+                  <span class="spec-item__val" style="font-family: var(--font-mono);">com.zaptune</span>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-item__label">License</span>
+                  <span class="spec-item__val">GNU GPL-3.0 (Free Software)</span>
+                </div>
+              </div>
+
+              <div class="checksum-box" style="margin-top: 16px;">
+                <div class="checksum-box__top">
+                  <span class="checksum-box__label">SHA-256 Checksum (<span data-release-version>v1.6.3</span>)</span>
+                  <button
+                    class="btn btn--ghost"
+                    type="button"
+                    id="copyShaBtn"
+                    data-copy="afd2576e50f6418713b5c3e9474718f5b1ec24898d90043d4a51d67a173a524b"
+                    data-copy-label="SHA-256 checksum copied"
+                  >
+                    Copy SHA-256
+                  </button>
+                </div>
+                <code class="checksum-box__hash" id="apkSha256">
+                  afd2576e50f6418713b5c3e9474718f5b1ec24898d90043d4a51d67a173a524b
+                </code>
+              </div>
+            </div>
+
+            <div class="release-actions">
+              <a
+                class="btn btn--secondary btn--lg"
+                href="https://github.com/Avishka-55/zaptune/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-release-page-link
+              >
+                GitHub Release Page ↗
+              </a>
+
+              <a
+                class="btn btn--secondary btn--lg"
+                href="https://github.com/Avishka-55/zaptune/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                All Releases ↗
+              </a>
+            </div>
+          </div>
+
+          <aside class="qr-card" aria-label="QR code to download ZapTune on Android">
+            <div>
+              <h3>Scan on Your Phone</h3>
+              <p>Point your Android camera at this QR code to grab the latest signed APK straight from GitHub Releases.</p>
+            </div>
+            <div class="qr-box" id="apkQrBox" aria-label="QR code for ZapTune APK download"></div>
+            <div>
+              <div class="qr-note" id="qrTargetLabel">Target: GitHub Latest Release</div>
+              <div style="margin-top: 10px;">
+                <button
+                  class="btn btn--ghost"
+                  type="button"
+                  id="copyReleaseLinkBtn"
+                  data-copy="https://github.com/Avishka-55/zaptune/releases/latest"
+                  data-copy-label="GitHub Release URL copied"
+                >
+                  Copy Release APK URL
+                </button>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Install Guide & Build from Source -->
+        <div class="install-build-grid">
+          <div class="panel-card">
+            <h3>3-Step Android Installation</h3>
+            <ol class="steps-list">
+              <li>
+                <span class="step-num">1</span>
+                <div class="step-body">
+                  <strong>Download the Universal APK</strong>
+                  <span>Tap the download button above to grab <code data-release-filename>ZapTune-v1.6.3.apk</code> directly from GitHub Releases (works on both 64-bit ARM64 and 32-bit ARMv7 phones).</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">2</span>
+                <div class="step-body">
+                  <strong>Approve "Install unknown apps"</strong>
+                  <span>Tap the downloaded APK in your browser or Files app, and allow your browser/file manager to install apps if Android prompts once.</span>
+                </div>
+              </li>
+              <li>
+                <span class="step-num">3</span>
+                <div class="step-body">
+                  <strong>Enjoy — and keep extractors fresh in-app</strong>
+                  <span>Open ZapTune, optionally disable battery optimization in Settings for screen-off playlists, and update <code>yt-dlp</code> inside Settings anytime without reinstalling.</span>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <div class="panel-card">
+            <h3>Build Debug APK from Source</h3>
+            <p style="margin: 0 0 14px; font-size: 0.9rem; color: var(--text-secondary);">
+              Verify or hack on the source yourself. Requires <strong>JDK 17</strong>, <strong>Gradle 8.9</strong>, and
+              <strong>Android SDK 34</strong> (<code>minSdk 21</code>).
+            </p>
+            <div class="code-block">
+              <button
+                class="btn btn--ghost code-block__copy"
+                type="button"
+                data-copy="git clone https://github.com/Avishka-55/zaptune.git&#10;cd zaptune&#10;gradle :app:assembleDebug"
+                data-copy-label="Build commands copied"
+              >
+                Copy
+              </button>
+<pre style="margin: 0;"><code>git clone https://github.com/Avishka-55/zaptune.git
+cd zaptune
+gradle :app:assembleDebug
+# Output: app/build/outputs/apk/debug/app-debug.apk</code></pre>
+            </div>
+            <p style="margin: 14px 0 0; font-size: 0.84rem; color: var(--text-muted);">
+              GitHub Actions CI automatically builds debug APKs on every push/PR to <code>main</code> and signs
+              release APKs on every <code>v*</code> tag.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Open-Source Credits -->
+    <section class="section section--tinted" id="credits">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Open-Source Foundations</span>
+          <h2>Standing on <span class="gradient-text">trusted open software</span></h2>
+          <p>
+            ZapTune combines battle-tested multimedia, playback, JavaScript, and lyrics projects — all running locally
+            with full license transparency.
+          </p>
+        </div>
+
+        <div class="credits-grid">
+          <a class="credit-card" href="https://github.com/yt-dlp/yt-dlp" target="_blank" rel="noopener noreferrer">
+            <div class="credit-card__top">
+              <span class="credit-card__name">yt-dlp ↗</span>
+              <span class="credit-card__license">Unlicense</span>
+            </div>
+            <p>1,755+ site extraction engine &amp; in-app Stable/Nightly self-update target.</p>
+          </a>
+
+          <a class="credit-card" href="https://ffmpeg.org/" target="_blank" rel="noopener noreferrer">
+            <div class="credit-card__top">
+              <span class="credit-card__name">FFmpeg &amp; LAME ↗</span>
+              <span class="credit-card__license">LGPL / GPLv3</span>
+            </div>
+            <p>Zero-transcode M4A copy, LAME MP3 encoding, cover-art embedding, and MP4 muxing.</p>
+          </a>
+
+          <a class="credit-card" href="https://www.python.org/" target="_blank" rel="noopener noreferrer">
+            <div class="credit-card__top">
+              <span class="credit-card__name">CPython 3.13 ↗</span>
+              <span class="credit-card__license">PSF</span>
+            </div>
+            <p>Embedded Python 3.13 runtime packaged cleanly for both ARMv7 and ARM64.</p>
+          </a>
+
+          <a class="credit-card" href="https://bellard.org/quickjs/" target="_blank" rel="noopener noreferrer">
+            <div class="credit-card__top">
+              <span class="credit-card__name">QuickJS ↗</span>
+              <span class="credit-card__license">MIT</span>
+            </div>
+            <p>Lightweight JavaScript challenge solver powering extractor decryption on-device.</p>
+          </a>
+
+          <a class="credit-card" href="https://github.com/androidx/media" target="_blank" rel="noopener noreferrer">
+            <div class="credit-card__top">
+              <span class="credit-card__name">AndroidX Media3 ↗</span>
+              <span class="credit-card__license">Apache-2.0</span>
+            </div>
+            <p>ExoPlayer, HLS streaming, PiP playback, and lock-screen MediaSession integration.</p>
+          </a>
+
+          <a class="credit-card" href="https://square.github.io/okhttp/" target="_blank" rel="noopener noreferrer">
+            <div class="credit-card__top">
+              <span class="credit-card__name">OkHttp ↗</span>
+              <span class="credit-card__license">Apache-2.0</span>
+            </div>
+            <p>Parallel multi-range HTTP engine driving Tier-1 high-speed stream downloads.</p>
+          </a>
+
+          <a class="credit-card" href="https://sponsor.ajay.app/" target="_blank" rel="noopener noreferrer">
+            <div class="credit-card__top">
+              <span class="credit-card__name">SponsorBlock ↗</span>
+              <span class="credit-card__license">Community</span>
+            </div>
+            <p>Optional automatic skipping of in-video sponsors and intro segments.</p>
+          </a>
+
+          <a class="credit-card" href="https://lrclib.net/" target="_blank" rel="noopener noreferrer">
+            <div class="credit-card__top">
+              <span class="credit-card__name">LRCLIB ↗</span>
+              <span class="credit-card__license">Open API</span>
+            </div>
+            <p>Live time-synced lyrics matching with tap-to-seek and millisecond offset tuning.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section class="section" id="faq">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Frequently Asked Questions</span>
+          <h2>Clear answers <span class="gradient-text">before you install</span></h2>
+          <p>Everything users ask about safety, compatibility, storage locations, and updates.</p>
+        </div>
+
+        <div class="faq-list">
+          <div class="faq-item is-open">
+            <button class="faq-trigger" type="button" aria-expanded="true">
+              <span>Why isn't ZapTune on the Google Play Store?</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="faq-content">
+              Google Play prohibits apps that download media from YouTube or offer background YouTube playback without
+              Play-billed subscriptions. ZapTune is published openly on GitHub under the GNU GPL-3.0 license with
+              verifiable source code, automated CI builds, and SHA-256 verified signed APKs.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-trigger" type="button" aria-expanded="false">
+              <span>Will ZapTune work on both older 32-bit phones and Android 16?</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="faq-content">
+              Yes. Each release APK is a universal build containing native libraries for both <strong>ARM64 (<code>arm64-v8a</code>)</strong>
+              and <strong>32-bit ARMv7 (<code>armeabi-v7a</code>)</strong>, targeting <code>minSdk 21</code> (Android 5.0)
+              up through Android 16 with full SELinux W^X compliance.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-trigger" type="button" aria-expanded="false">
+              <span>Is ZapTune safe? Does it collect any personal data or login details?</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="faq-content">
+              ZapTune collects nothing. There is no analytics SDK, no advertising library, and no ZapTune server.
+              If you optionally sign in to YouTube or import <code>cookies.txt</code> inside the app, those credentials
+              stay strictly on your own device and connect directly to the platforms you browse. See the
+              <a href="./privacy.html" style="color: #ff9d42; text-decoration: underline;">Privacy Policy</a>.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-trigger" type="button" aria-expanded="false">
+              <span>What happens if YouTube or TikTok changes and a download stops working?</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="faq-content">
+              Open <strong>Settings → yt-dlp Updater</strong> inside ZapTune and tap update (Stable or Nightly). ZapTune
+              fetches the latest <code>yt-dlp</code> release directly from GitHub on-device — fixing extractor changes
+              in seconds without waiting for a full APK release.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-trigger" type="button" aria-expanded="false">
+              <span>Where are downloaded songs, videos, and WhatsApp Statuses saved?</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="faq-content">
+              Everything is published via Android MediaStore into <code>Downloads/ZapTune/&lt;Platform&gt;/</code>
+              (for example <code>YouTube/Audio/</code>, <code>YouTube/Video/</code>, <code>YouTube/&lt;Playlist Title&gt;/</code>,
+              <code>TikTok/</code>, <code>Instagram/</code>, and <code>WhatsApp Status/</code>). Folders are created
+              only when used, and any earlier files in <code>Downloads/GrabAll/</code> remain playable in Music.
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button class="faq-trigger" type="button" aria-expanded="false">
+              <span>Why is Fast M4A the default audio mode instead of MP3?</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            <div class="faq-content">
+              Most online audio streams are already encoded in AAC. ZapTune's <strong>Fast M4A</strong> mode runs
+              <code>ffmpeg -c:a copy</code> to package the original stream with cover art and metadata without lossy
+              re-encoding — saving roughly <strong>10× faster</strong> with zero quality degradation. If you need legacy
+              MP3 compatibility for car stereos or older players, switch to <strong>Universal MP3</strong> anytime in Settings.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a class="brand" href="#top">
+            <img class="brand__icon" src="./assets/icons/icon-rounded-square.png" alt="ZapTune icon" width="36" height="36" />
+            <span>Zap<span class="gradient-text">Tune</span></span>
+          </a>
+          <p>
+            Fast Android media downloader for 1,750+ websites, native ad-free YouTube client, offline Music Player with
+            synced lyrics, and WhatsApp Status saver. 100% on-device.
+          </p>
+        </div>
+
+        <div class="footer__col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="#screenshots">App Preview</a></li>
+            <li><a href="#features">Key Features</a></li>
+            <li><a href="#platforms">Supported Sites (1,755)</a></li>
+            <li><a href="#architecture">Architecture</a></li>
+            <li><a href="#download">Download APK</a></li>
+          </ul>
+        </div>
+
+        <div class="footer__col">
+          <h4>Releases &amp; Source</h4>
+          <ul>
+            <li><a href="https://github.com/Avishka-55/zaptune" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+            <li><a href="https://github.com/Avishka-55/zaptune/releases/latest" target="_blank" rel="noopener noreferrer">Latest Release</a></li>
+            <li><a href="https://github.com/Avishka-55/zaptune/actions/workflows/android.yml" target="_blank" rel="noopener noreferrer">Android CI Builds</a></li>
+            <li><a href="https://github.com/Avishka-55/zaptune/issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
+          </ul>
+        </div>
+
+        <div class="footer__col">
+          <h4>Legal &amp; Contact</h4>
+          <ul>
+            <li><a href="./privacy.html">Privacy Policy</a></li>
+            <li><a href="https://github.com/Avishka-55/zaptune/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0 License</a></li>
+            <li><a href="mailto:adminbypassx@gmail.com">adminbypassx@gmail.com</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer__bottom">
+        <span>© 2026 ZapTune · Open-Source Software under GNU GPL-3.0</span>
+        <span>Built by <a href="https://github.com/Avishka-55" target="_blank" rel="noopener noreferrer" style="color: var(--text-secondary);">Avishka-55</a></span>
+      </div>
+
+      <div class="footer__disclaimer">
+        <strong>Disclaimer:</strong> ZapTune is intended for personal, non-commercial use with content you have the right
+        to download or access. Users are solely responsible for complying with applicable laws and platform terms of service.
+      </div>
+    </div>
+  </footer>
+
+  <!-- Full-Resolution Screenshot Lightbox -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview">
+    <button class="lightbox__close" id="lightboxClose" type="button" aria-label="Close preview">✕</button>
+    <div class="lightbox__dialog">
+      <div class="lightbox__img-wrap">
+        <img id="lightboxImg" src="" alt="" />
+      </div>
+      <div class="lightbox__caption">
+        <h4 id="lightboxTitle"></h4>
+        <p id="lightboxDesc"></p>
+      </div>
+      <div class="lightbox__nav">
+        <button class="btn btn--secondary btn--sm" id="lightboxPrev" type="button">← Previous</button>
+        <span id="lightboxCounter" style="font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-muted);">1 / 5</span>
+        <button class="btn btn--secondary btn--sm" id="lightboxNext" type="button">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./scripts/vendor/qrcode.js"></script>
+  <script src="./scripts/app.js"></script>
+</body>
+</html>
