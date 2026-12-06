@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://avishka-55.github.io/ZapTune-Website/sitemap.xml
+Sitemap: https://avishka-55.github.io/zaptune/sitemap.xml
