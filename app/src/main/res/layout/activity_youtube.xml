@@ -71,38 +71,47 @@
             android:elevation="6dp"
             android:orientation="vertical">
 
-            <!-- Top Search Bar -->
+            <!-- Top Search Bar (modern full-capsule search pill + circular vector icons) -->
             <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/zaptune_nav"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
+        android:paddingStart="10dp"
         android:paddingTop="10dp"
-        android:paddingEnd="12dp"
+        android:paddingEnd="10dp"
         android:paddingBottom="10dp">
 
-        <TextView
+        <ImageView
             android:id="@+id/ytBack"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:gravity="center"
-            android:text="←"
-            android:textColor="@color/zaptune_text"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/yt_circle_icon_bg"
+            android:contentDescription="Back"
+            android:padding="9dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_arrow_back" />
 
         <LinearLayout
+            android:id="@+id/ytSearchContainer"
             android:layout_width="0dp"
-            android:layout_height="42dp"
-            android:layout_marginStart="4dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:background="@drawable/input_bg"
+            android:background="@drawable/yt_search_pill_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="14dp"
-            android:paddingEnd="6dp">
+            android:paddingStart="13dp"
+            android:paddingEnd="5dp">
+
+            <ImageView
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:layout_marginEnd="8dp"
+                android:alpha="0.78"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_search_glass" />
 
             <EditText
                 android:id="@+id/ytSearchInput"
@@ -118,28 +127,27 @@
                 android:textColorHint="@color/zaptune_tab_text"
                 android:textSize="14sp" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/ytSearchClear"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:gravity="center"
-                android:text="✕"
-                android:textColor="@color/zaptune_subtext"
-                android:textSize="14sp"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Clear search"
+                android:padding="6dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_close_small"
                 android:visibility="gone" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/ytSearchGo"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/yt_chip_selected"
-                android:gravity="center"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:text="Go"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="@drawable/btn_arrow_circle"
+                android:contentDescription="Search"
+                android:padding="8dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_arrow_right" />
         </LinearLayout>
 
         <FrameLayout
@@ -147,7 +155,7 @@
             android:layout_width="38dp"
             android:layout_height="38dp"
             android:layout_marginStart="8dp"
-            android:background="@drawable/yt_chip_bg"
+            android:background="@drawable/yt_circle_icon_bg"
             android:padding="2dp">
 
             <ImageView
@@ -223,7 +231,7 @@
             android:layout_weight="1"
             android:background="@drawable/yt_chip_bg"
             android:gravity="center"
-            android:text="👤 Me"
+            android:text="Me"
             android:textColor="@color/zaptune_subtext"
             android:textSize="12sp" />
 
@@ -532,32 +540,37 @@
                 android:textSize="11sp" />
         </LinearLayout>
 
-        <TextView
+        <ImageView
             android:id="@+id/miniPlayPause"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:gravity="center"
-            android:text="⏸"
-            android:textColor="@color/zaptune_text"
-            android:textSize="18sp" />
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Play or pause"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_media_pause_white"
+            android:tint="@color/zaptune_text" />
 
-        <TextView
+        <ImageView
             android:id="@+id/miniNext"
             android:layout_width="36dp"
-            android:layout_height="40dp"
-            android:gravity="center"
-            android:text="⏭"
-            android:textColor="@color/zaptune_text"
-            android:textSize="16sp" />
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Next"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_media_next_white"
+            android:tint="@color/zaptune_text" />
 
-        <TextView
+        <ImageView
             android:id="@+id/miniClose"
             android:layout_width="34dp"
-            android:layout_height="40dp"
-            android:gravity="center"
-            android:text="✕"
-            android:textColor="@color/zaptune_subtext"
-            android:textSize="15sp" />
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Close mini player"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_close_small" />
     </LinearLayout>
 
 </LinearLayout>

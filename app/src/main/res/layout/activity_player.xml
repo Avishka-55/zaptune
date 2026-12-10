@@ -9,7 +9,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/zaptune_bg">
+    android:background="@color/zaptune_bg"
+    android:descendantFocusability="beforeDescendants"
+    android:focusable="true"
+    android:focusableInTouchMode="true">
 
     <!-- Main Library + Compact Mini-Player (hosted inside MainActivity above pinned bottomNav) -->
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -416,7 +419,9 @@
         android:layout_height="match_parent"
         android:background="#1A172B"
         android:clickable="true"
+        android:descendantFocusability="beforeDescendants"
         android:focusable="true"
+        android:focusableInTouchMode="true"
         android:orientation="vertical"
         android:visibility="gone">
 

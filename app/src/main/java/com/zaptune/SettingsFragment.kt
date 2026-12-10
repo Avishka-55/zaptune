@@ -367,7 +367,7 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
             batteryStatusText.setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_orange))
             batteryBtn.text = "Allow"
             batteryBtn.setBackgroundResource(R.drawable.btn_orange)
-            batteryBtn.setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_text))
+            batteryBtn.setTextColor(Color.WHITE)
         }
     }
 

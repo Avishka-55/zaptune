@@ -39,6 +39,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -326,6 +327,13 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         btnFolderBack = findViewById(R.id.btnFolderBack)
         folderHeaderName = findViewById(R.id.folderHeaderName)
         recycler = findViewById(R.id.playerRecycler)
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING && ::searchInput.isInitialized && searchInput.hasFocus()) {
+                    dismissKeyboard()
+                }
+            }
+        })
         fastScroller = findViewById(R.id.playerFastScroller)
         emptyBox = findViewById(R.id.playerEmptyBox)
         emptyView = findViewById(R.id.playerEmpty)
@@ -475,10 +483,22 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         })
 
         // Mini-player interactions
-        miniPlayerRow.setOnClickListener { openNowPlayingSheet() }
-        miniPlayPause.setOnClickListener { handlePlayPause() }
-        miniNext.setOnClickListener { handleNext() }
-        miniBtnOpenYoutube.setOnClickListener { openCurrentYouTubeVideo() }
+        miniPlayerRow.setOnClickListener {
+            dismissKeyboard()
+            openNowPlayingSheet()
+        }
+        miniPlayPause.setOnClickListener {
+            dismissKeyboard()
+            handlePlayPause()
+        }
+        miniNext.setOnClickListener {
+            dismissKeyboard()
+            handleNext()
+        }
+        miniBtnOpenYoutube.setOnClickListener {
+            dismissKeyboard()
+            openCurrentYouTubeVideo()
+        }
 
         // Full-Screen Now Playing interactions
         findViewById<View>(R.id.npCollapse).setOnClickListener { closeNowPlayingSheet() }
@@ -791,6 +811,9 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         super.onResume()
         if ((activity as? MainActivity)?.isMusicTabActive() == true) {
             tabActive = true
+            if (isNowPlayingOpen || isLyricsOpen || (::searchInput.isInitialized && !searchInput.hasFocus())) {
+                dismissKeyboard()
+            }
             startActiveMonitoring()
         }
     }
@@ -807,6 +830,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     override fun onTabSelected() {
         tabActive = true
+        dismissKeyboard()
         if (isResumed) {
             startActiveMonitoring()
         }
@@ -815,7 +839,19 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     override fun onTabUnselected() {
         tabActive = false
+        dismissKeyboard()
         stopActiveMonitoring()
+    }
+
+    private fun dismissKeyboard() {
+        val root = view ?: return
+        if (::searchInput.isInitialized && searchInput.hasFocus()) {
+            searchInput.clearFocus()
+        }
+        root.requestFocus()
+        (activity as? MainActivity)?.hideKeyboardAndClearFocus()
+        val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(root.windowToken, 0)
     }
 
     private fun startActiveMonitoring() {
@@ -1651,9 +1687,11 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             return
         }
         if (isNowPlayingOpen) return
+        dismissKeyboard()
         isNowPlayingOpen = true
         (activity as? MainActivity)?.setBottomNavVisible(false)
         nowPlayingSheet.visibility = View.VISIBLE
+        nowPlayingSheet.requestFocus()
         if (animate) {
             nowPlayingSheet.translationY = resources.displayMetrics.heightPixels.toFloat() * 0.25f
             nowPlayingSheet.alpha = 0f
@@ -1671,6 +1709,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     private fun closeNowPlayingSheet() {
         if (!isNowPlayingOpen) return
+        dismissKeyboard()
         isNowPlayingOpen = false
         npWave.setPlaying(false)
         nowPlayingSheet.animate()

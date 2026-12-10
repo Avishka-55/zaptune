@@ -20,6 +20,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -718,6 +719,18 @@ class FloatingAudioController(
     private fun openFullPlayer() {
         val src = activeSource
         setExpanded(false)
+        // Always dismiss any open keyboard before opening full-screen Music/YouTube player
+        try {
+            val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            val focus = activity.currentFocus
+            if (focus != null) {
+                focus.clearFocus()
+                imm?.hideSoftInputFromWindow(focus.windowToken, 0)
+            } else {
+                imm?.hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
+            }
+        } catch (_: Throwable) {
+        }
         when (src) {
             Source.YOUTUBE -> {
                 if (activity is YouTubePlayerActivity) {

@@ -1,16 +1,14 @@
 package com.zaptune
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
@@ -72,19 +70,21 @@ class MainActivity : AppCompatActivity() {
     private val pillExpandInterp = OvershootInterpolator(1.1f)
     private val pillCollapseInterp = DecelerateInterpolator()
 
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private lateinit var firstRunPermissions: FirstRunPermissionsHelper
+
+    private val multiplePermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (::firstRunPermissions.isInitialized) {
+                firstRunPermissions.onRuntimePermissionsResult()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                this, Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        firstRunPermissions = FirstRunPermissionsHelper(this) { perms ->
+            multiplePermissionsLauncher.launch(perms)
         }
 
         bottomNav = findViewById(R.id.bottomNav)
@@ -139,6 +139,25 @@ class MainActivity : AppCompatActivity() {
         refreshSettingsUpdateDot()
         maybeCheckAppUpdate()
         scheduleBackgroundYtDlpAutoUpdate()
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                firstRunPermissions.maybeShowOnFirstLaunch()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::firstRunPermissions.isInitialized) {
+            firstRunPermissions.onHostResumed()
+        }
+    }
+
+    override fun onDestroy() {
+        if (::firstRunPermissions.isInitialized) {
+            firstRunPermissions.dismissIfShowing()
+        }
+        super.onDestroy()
     }
 
     override fun onStart() {
@@ -171,6 +190,17 @@ class MainActivity : AppCompatActivity() {
 
     fun isMusicTabActive(): Boolean = activeTab == TAB_MUSIC
 
+    fun hideKeyboardAndClearFocus() {
+        val focused = currentFocus
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        if (focused != null) {
+            focused.clearFocus()
+            imm?.hideSoftInputFromWindow(focused.windowToken, 0)
+        } else {
+            imm?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        }
+    }
+
     /** Show or hide the pinned bottom bar (used when Music Now Playing / Lyrics goes full-screen). */
     fun setBottomNavVisible(visible: Boolean) {
         if (!::bottomNav.isInitialized) return
@@ -198,6 +228,7 @@ class MainActivity : AppCompatActivity() {
         val oldFrag = findTabFragment(prevTab)
         val newFrag = ensureTabFragment(targetTab, showImmediately = false)
         activeTab = targetTab
+        hideKeyboardAndClearFocus()
         setBottomNavVisible(true)
         renderBottomNavState(targetTab, animate = animate)
         ZapTuneApp.refreshFloatingBubble(this)

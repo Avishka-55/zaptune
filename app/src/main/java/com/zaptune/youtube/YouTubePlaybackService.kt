@@ -372,7 +372,7 @@ class YouTubePlaybackService : MediaSessionService() {
         ThumbnailLoader.init(this)
         createNotificationChannel()
         selectedHeight = YouTubeStore.getDefaultHeight(this).takeIf { it > 0 }
-        playbackSpeed = YouTubeStore.getPlaybackSpeed(this)
+        playbackSpeed = 1.0f
 
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
@@ -1201,13 +1201,12 @@ class YouTubePlaybackService : MediaSessionService() {
 
     fun retryCurrent() {
         if (queueIndex in queue.indices) {
-            loadAtIndex(queueIndex)
+            loadAtIndex(queueIndex, resetSpeed = false)
         }
     }
 
     fun setSpeed(speed: Float) {
         playbackSpeed = speed.coerceIn(0.5f, 2.5f)
-        YouTubeStore.setPlaybackSpeed(this, playbackSpeed)
         player?.setPlaybackSpeed(playbackSpeed)
         broadcastState()
     }
@@ -1224,6 +1223,8 @@ class YouTubePlaybackService : MediaSessionService() {
     fun stopPlayback() {
         stopSponsorTicker()
         saveCurrentProgress()
+        playbackSpeed = 1.0f
+        player?.setPlaybackSpeed(1.0f)
         player?.stop()
         player?.clearMediaItems()
         queue.clear()
@@ -1255,7 +1256,8 @@ class YouTubePlaybackService : MediaSessionService() {
         startFromBeginning: Boolean = false,
         overrideStartPositionMs: Long? = null,
         resetRecoveryCounter: Boolean = true,
-        recoveryLevel: Int = 0
+        recoveryLevel: Int = 0,
+        resetSpeed: Boolean = resetRecoveryCounter
     ) {
         val item = queue.getOrNull(index) ?: return
         playedVideoIds.add(item.id)
@@ -1265,6 +1267,10 @@ class YouTubePlaybackService : MediaSessionService() {
         streamReachedReady = false
         playingSinceMs = 0L
         pendingSeekPositionMs = null
+        if (resetSpeed && playbackSpeed != 1.0f) {
+            playbackSpeed = 1.0f
+            player?.setPlaybackSpeed(1.0f)
+        }
         if (resetRecoveryCounter) {
             autoRecoveryAttempts = 0
             stallRetries = 0

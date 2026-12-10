@@ -63,8 +63,10 @@ class YouTubeActivity : AppCompatActivity() {
     private lateinit var collapsibleHeader: LinearLayout
     private var baseHeaderHeightPx: Int = 0
     private var lastScrollDy: Int = 0
+    private lateinit var searchContainer: LinearLayout
     private lateinit var searchInput: EditText
-    private lateinit var searchClear: TextView
+    private lateinit var searchClear: ImageView
+    private lateinit var searchGo: ImageView
     private lateinit var accountBtn: FrameLayout
     private lateinit var accountAvatar: ImageView
     private lateinit var suggestionsBox: LinearLayout
@@ -97,7 +99,7 @@ class YouTubeActivity : AppCompatActivity() {
     private lateinit var miniThumb: ImageView
     private lateinit var miniTitle: TextView
     private lateinit var miniSub: TextView
-    private lateinit var miniPlayPause: TextView
+    private lateinit var miniPlayPause: ImageView
 
     private lateinit var tabViews: Map<Tab, TextView>
     private lateinit var filterChips: Map<YouTubeInnerTube.SearchFilter, TextView>
@@ -142,8 +144,30 @@ class YouTubeActivity : AppCompatActivity() {
         setContentView(R.layout.activity_youtube)
 
         collapsibleHeader = findViewById(R.id.ytCollapsibleHeader)
+        searchContainer = findViewById(R.id.ytSearchContainer)
         searchInput = findViewById(R.id.ytSearchInput)
         searchClear = findViewById(R.id.ytSearchClear)
+        searchGo = findViewById(R.id.ytSearchGo)
+        searchGo.background = ZapThemeManager.makeAccentPillDrawable(
+            density = resources.displayMetrics.density,
+            accent = ZapThemeManager.activeAccent(this),
+            secondary = ZapThemeManager.activeSecondaryAccent(this),
+            cornerRadiusDp = 17f
+        )
+        searchInput.setOnFocusChangeListener { _, hasFocus ->
+            val dp = resources.displayMetrics.density
+            val borderColor = if (hasFocus) {
+                ZapThemeManager.activeAccent(this)
+            } else {
+                ContextCompat.getColor(this, R.color.zaptune_stroke)
+            }
+            searchContainer.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 22f * dp
+                setColor(ContextCompat.getColor(this@YouTubeActivity, R.color.zaptune_card))
+                setStroke(((if (hasFocus) 1.4f else 1f) * dp).toInt().coerceAtLeast(1), borderColor)
+            }
+        }
         accountBtn = findViewById(R.id.ytAccountBtn)
         accountAvatar = findViewById(R.id.ytAccountAvatar)
         accountAvatar.outlineProvider = object : ViewOutlineProvider() {
@@ -179,7 +203,7 @@ class YouTubeActivity : AppCompatActivity() {
         miniSub = findViewById(R.id.miniSub)
         miniPlayPause = findViewById(R.id.miniPlayPause)
 
-        findViewById<TextView>(R.id.ytBack).setOnClickListener {
+        findViewById<View>(R.id.ytBack).setOnClickListener {
             handleBackNavigation()
         }
 
@@ -228,7 +252,7 @@ class YouTubeActivity : AppCompatActivity() {
                 loadExploreForCurrentFilter()
             }
         }
-        findViewById<TextView>(R.id.ytSearchGo).setOnClickListener {
+        searchGo.setOnClickListener {
             triggerSearch()
         }
         accountBtn.setOnClickListener { onAccountButtonTapped() }
@@ -314,18 +338,24 @@ class YouTubeActivity : AppCompatActivity() {
             closePlaylistView()
         }
 
-        // Mini-player controls
-        miniBar.setOnClickListener { openPlayerScreen() }
+        // Mini-player controls (always dismiss keyboard if user was typing in search)
+        miniBar.setOnClickListener {
+            hideKeyboard()
+            openPlayerScreen()
+        }
         miniPlayPause.setOnClickListener {
+            hideKeyboard()
             YouTubePlaybackService.instance?.togglePlayPause()
         }
-        findViewById<TextView>(R.id.miniNext).setOnClickListener {
+        findViewById<View>(R.id.miniNext).setOnClickListener {
+            hideKeyboard()
             val moved = YouTubePlaybackService.instance?.playNext() == true
             if (!moved) {
                 Toast.makeText(this, "End of queue", Toast.LENGTH_SHORT).show()
             }
         }
-        findViewById<TextView>(R.id.miniClose).setOnClickListener {
+        findViewById<View>(R.id.miniClose).setOnClickListener {
+            hideKeyboard()
             YouTubePlaybackService.instance?.stopPlayback()
         }
 
@@ -503,7 +533,7 @@ class YouTubeActivity : AppCompatActivity() {
         val signedIn = isSignedInToYouTube()
         if (!signedIn) {
             loadedAvatarUrl = null
-            accountBtn.setBackgroundResource(R.drawable.yt_chip_bg)
+            accountBtn.setBackgroundResource(R.drawable.yt_circle_icon_bg)
             accountAvatar.setImageResource(R.drawable.ic_account_circle)
             return
         }
@@ -1918,7 +1948,9 @@ class YouTubeActivity : AppCompatActivity() {
             state.isPlaying -> "Playing · ${current.channel}"
             else -> "Paused · ${current.channel}"
         }
-        miniPlayPause.text = if (state.isPlaying) "⏸" else "▶"
+        miniPlayPause.setImageResource(
+            if (state.isPlaying) R.drawable.ic_media_pause_white else R.drawable.ic_media_play_white
+        )
         ThumbnailLoader.load(current.thumbnailUrl, miniThumb, targetWidthPx = 160)
     }
 
