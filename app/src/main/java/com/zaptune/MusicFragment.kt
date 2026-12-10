@@ -332,8 +332,17 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             }
         }
 
-        // Mini-Player views
+        // Mini-Player views (Apple Music-style stacked smoked glass card above floating dock)
         miniPlayerCard = findViewById(R.id.miniPlayerCard)
+        val density = resources.displayMetrics.density
+        miniPlayerCard.background = ZapGlassDrawables.GlassCardDrawable(
+            density = density,
+            cornerRadiusDp = 22f,
+            accentGlow = true,
+            elevated = true
+        )
+        ZapGlassDrawables.applyRoundedOutline(miniPlayerCard, radiusDp = 22f, clip = false)
+        ZapGlassDrawables.attachPressSpring(miniPlayerCard, pressedScale = 0.985f)
         miniProgress = findViewById(R.id.miniProgress)
         miniYtBanner = findViewById(R.id.miniYtBanner)
         miniBtnOpenYoutube = findViewById(R.id.miniBtnOpenYoutube)

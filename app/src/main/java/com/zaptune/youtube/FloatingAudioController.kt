@@ -27,6 +27,7 @@ import android.widget.TextView
 import com.zaptune.PlayerActivity
 import com.zaptune.PlayerService
 import com.zaptune.R
+import com.zaptune.ZapGlassDrawables
 import kotlin.math.abs
 
 /**
@@ -302,14 +303,10 @@ class FloatingAudioController(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 pillHeight
             )
-            elevation = 12 * dp
+            elevation = 14 * dp
             setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 24 * dp
-                setColor(0xF21A1A2E.toInt())
-                setStroke((1 * dp).toInt(), 0x44FFFFFF)
-            }
+            background = ZapGlassDrawables.GlassPillDrawable(dp, cornerRadiusDp = 24f, selected = false)
+            ZapGlassDrawables.applyRoundedOutline(this, radiusDp = 24f, clip = false)
             visibility = View.GONE
         }
 
@@ -436,7 +433,7 @@ class FloatingAudioController(
                     if (dragging) {
                         val maxX = (parent.width - v.width).coerceAtLeast(0).toFloat()
                         val minY = (56 * dp)
-                        val maxY = (parent.height - v.height - (86 * dp)).coerceAtLeast(minY)
+                        val maxY = (parent.height - v.height - (96 * dp)).coerceAtLeast(minY)
                         v.x = (startX + dx).coerceIn(0f, maxX)
                         v.y = (startY + dy).coerceIn(minY, maxY)
                     }
@@ -471,7 +468,7 @@ class FloatingAudioController(
             margin
         }
         val minY = (56 * dp)
-        val maxY = (parent.height - bSize - (86 * dp)).coerceAtLeast(minY)
+        val maxY = (parent.height - bSize - (96 * dp)).coerceAtLeast(minY)
         val targetY = (parent.height * savedYFraction).coerceIn(minY, maxY)
         return targetX to targetY
     }
@@ -523,7 +520,7 @@ class FloatingAudioController(
         }
         val targetY = bubble.y.coerceIn(
             56 * dp,
-            (parent.height - pill.measuredHeight - 86 * dp).coerceAtLeast(56 * dp)
+            (parent.height - pill.measuredHeight - 96 * dp).coerceAtLeast(56 * dp)
         )
         pill.x = targetX
         pill.y = targetY

@@ -9,6 +9,7 @@
         android:id="@+id/contentScroll"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        android:clipToPadding="false"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
@@ -21,7 +22,7 @@
             android:paddingStart="18dp"
             android:paddingEnd="18dp"
             android:paddingTop="16dp"
-            android:paddingBottom="18dp">
+            android:paddingBottom="104dp">
 
             <!-- Header row: Title + live count + Clear Done action -->
             <LinearLayout

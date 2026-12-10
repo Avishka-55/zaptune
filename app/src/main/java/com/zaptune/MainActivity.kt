@@ -12,8 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.animation.AccelerateInterpolator
-import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -50,8 +49,10 @@ class MainActivity : AppCompatActivity() {
         val label: TextView
     )
 
+    private lateinit var bottomNavDock: FrameLayout
+    private lateinit var bottomNavSlider: View
     private lateinit var bottomNav: LinearLayout
-    private lateinit var bottomNavDivider: View
+    private lateinit var bottomNavScrim: View
     private lateinit var navSettingsDot: View
     private lateinit var navSlots: List<NavSlot>
 
@@ -60,8 +61,7 @@ class MainActivity : AppCompatActivity() {
 
     private val fadeThroughIn = PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f)
     private val fadeOutInterp = AccelerateInterpolator(1.2f)
-    private val pillExpandInterp = OvershootInterpolator(1.1f)
-    private val pillCollapseInterp = DecelerateInterpolator()
+    private val liquidSliderInterp = PathInterpolatorCompat.create(0.22f, 1.08f, 0.36f, 1f)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -78,9 +78,18 @@ class MainActivity : AppCompatActivity() {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
+        val density = resources.displayMetrics.density
+        bottomNavDock = findViewById(R.id.bottomNavDock)
+        bottomNavSlider = findViewById(R.id.bottomNavSlider)
         bottomNav = findViewById(R.id.bottomNav)
-        bottomNavDivider = findViewById(R.id.bottomNavDivider)
+        bottomNavScrim = findViewById(R.id.bottomNavScrim)
         navSettingsDot = findViewById(R.id.navSettingsDot)
+
+        // Apply Apple Music-style floating smoked liquid-glass dock + sliding lens
+        bottomNavDock.background = ZapGlassDrawables.FloatingGlassDockDrawable(density, cornerRadiusDp = 28f)
+        ZapGlassDrawables.applyRoundedOutline(bottomNavDock, radiusDp = 28f, clip = false)
+        bottomNavSlider.background = ZapGlassDrawables.GlassActiveTabPillDrawable(density, cornerRadiusDp = 22f)
+
         navSlots = listOf(
             NavSlot(
                 TAB_GRAB,
@@ -113,8 +122,14 @@ class MainActivity : AppCompatActivity() {
         )
 
         navSlots.forEach { slot ->
+            ZapGlassDrawables.attachPressSpring(slot.container, pressedScale = 0.93f)
             slot.container.setOnClickListener {
                 selectBottomTab(slot.index, animate = true)
+            }
+        }
+        bottomNav.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if ((right - left) != (oldRight - oldLeft)) {
+                positionLiquidSlider(activeTab, animate = false)
             }
         }
 
@@ -151,12 +166,12 @@ class MainActivity : AppCompatActivity() {
 
     fun isMusicTabActive(): Boolean = activeTab == TAB_MUSIC
 
-    /** Show or hide the pinned bottom bar (used when Music Now Playing / Lyrics goes full-screen). */
+    /** Show or hide the floating glass bottom dock (used when Music Now Playing / Lyrics goes full-screen). */
     fun setBottomNavVisible(visible: Boolean) {
-        if (!::bottomNav.isInitialized) return
+        if (!::bottomNavDock.isInitialized) return
         val vis = if (visible) View.VISIBLE else View.GONE
-        bottomNav.visibility = vis
-        bottomNavDivider.visibility = vis
+        bottomNavDock.visibility = vis
+        bottomNavScrim.visibility = vis
     }
 
     /** Switch straight to the Music tab and deliver an audio/folder/Now-Playing intent. */
@@ -264,35 +279,41 @@ class MainActivity : AppCompatActivity() {
             slot.label.setTextColor(if (selected) orange else muted)
             slot.label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
 
-            slot.pill.animate().cancel()
-            if (selected) {
-                if (animate) {
-                    slot.pill.scaleX = 0.45f
-                    slot.pill.alpha = 0f
-                    slot.pill.animate()
-                        .scaleX(1f)
-                        .alpha(1f)
-                        .setDuration(200L)
-                        .setInterpolator(pillExpandInterp)
-                        .start()
-                    animateIconBounce(slot.icon)
-                } else {
-                    slot.pill.scaleX = 1f
-                    slot.pill.alpha = 1f
-                }
-            } else {
-                if (animate && slot.pill.alpha > 0f) {
-                    slot.pill.animate()
-                        .scaleX(0.6f)
-                        .alpha(0f)
-                        .setDuration(110L)
-                        .setInterpolator(pillCollapseInterp)
-                        .start()
-                } else {
-                    slot.pill.scaleX = 1f
-                    slot.pill.alpha = 0f
-                }
+            if (selected && animate) {
+                animateIconBounce(slot.icon)
             }
+        }
+        positionLiquidSlider(selectedIndex, animate = animate)
+    }
+
+    /** Smoothly glides the liquid-glass active tab lens to [selectedIndex]. */
+    private fun positionLiquidSlider(selectedIndex: Int, animate: Boolean) {
+        if (!::bottomNav.isInitialized || !::bottomNavSlider.isInitialized) return
+        val count = navSlots.size
+        if (count <= 0) return
+        val totalW = bottomNav.width
+        if (totalW <= 0) {
+            bottomNav.post { positionLiquidSlider(activeTab, animate = false) }
+            return
+        }
+        val slotW = totalW / count.toFloat()
+        val insetPx = (2f * resources.displayMetrics.density).toInt()
+        val targetW = (slotW - insetPx * 2).toInt().coerceAtLeast(1)
+        val lp = bottomNavSlider.layoutParams
+        if (lp.width != targetW) {
+            lp.width = targetW
+            bottomNavSlider.layoutParams = lp
+        }
+        val targetX = selectedIndex * slotW + insetPx
+        bottomNavSlider.animate().cancel()
+        if (animate) {
+            bottomNavSlider.animate()
+                .translationX(targetX)
+                .setDuration(250L)
+                .setInterpolator(liquidSliderInterp)
+                .start()
+        } else {
+            bottomNavSlider.translationX = targetX
         }
     }
 

@@ -243,14 +243,26 @@ class ZapFragment : Fragment(), MainActivity.TabFragment {
             launchWithSmoothTransition(Intent(ctx, SitesActivity::class.java))
         }
 
-        // Quick Sites (3 compact cards): YouTube | WA Status | More
-        view.findViewById<LinearLayout>(R.id.siteYoutube).setOnClickListener {
+        // Quick Sites (3 compact frosted-glass cards): YouTube | WA Status | More
+        val siteYoutube = view.findViewById<LinearLayout>(R.id.siteYoutube)
+        val siteWhatsapp = view.findViewById<LinearLayout>(R.id.siteWhatsapp)
+        val siteMore = view.findViewById<LinearLayout>(R.id.siteMore)
+        listOf(siteYoutube, siteWhatsapp, siteMore).forEach { card ->
+            card.background = ZapGlassDrawables.GlassCardDrawable(
+                density = density,
+                cornerRadiusDp = 16f,
+                accentGlow = false,
+                elevated = false
+            )
+            ZapGlassDrawables.attachPressSpring(card, pressedScale = 0.955f)
+        }
+        siteYoutube.setOnClickListener {
             launchWithSmoothTransition(Intent(ctx, YouTubeActivity::class.java))
         }
-        view.findViewById<LinearLayout>(R.id.siteWhatsapp).setOnClickListener {
+        siteWhatsapp.setOnClickListener {
             launchWithSmoothTransition(Intent(ctx, StatusActivity::class.java))
         }
-        view.findViewById<LinearLayout>(R.id.siteMore).setOnClickListener {
+        siteMore.setOnClickListener {
             launchWithSmoothTransition(Intent(ctx, SitesActivity::class.java))
         }
 

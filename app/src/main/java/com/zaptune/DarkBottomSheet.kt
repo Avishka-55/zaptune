@@ -68,6 +68,7 @@ object DarkBottomSheet {
             win.setGravity(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
             win.setLayout(targetWidth, WindowManager.LayoutParams.WRAP_CONTENT)
             win.setWindowAnimations(R.style.ZapTuneBottomSheetAnim)
+            ZapGlassDrawables.applyWindowBackdropBlur(win, blurRadiusPx = 36, dimAmount = 0.44f)
         }
         if (onDismiss != null) {
             dialog.setOnDismissListener { onDismiss() }
@@ -84,18 +85,15 @@ object DarkBottomSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#18192B"))
-                cornerRadii = floatArrayOf(22 * dp, 22 * dp, 22 * dp, 22 * dp, 0f, 0f, 0f, 0f)
-            }
+            background = ZapGlassDrawables.GlassSheetDrawable(dp, topRadiusDp = 26f)
             setPadding(d(horizontalPadDp), d(10), d(horizontalPadDp), d(18))
-            // Drag handle pill
+            // Frosted drag handle pill
             addView(View(ctx).apply {
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#3A3D58"))
+                    setColor(0x52FFFFFF)
                     cornerRadius = 3 * dp
                 }
-                layoutParams = LinearLayout.LayoutParams(d(38), d(4)).apply {
+                layoutParams = LinearLayout.LayoutParams(d(40), d(4)).apply {
                     gravity = Gravity.CENTER_HORIZONTAL
                     bottomMargin = d(12)
                 }
@@ -183,13 +181,11 @@ object DarkBottomSheet {
         return TextView(ctx).apply {
             text = "✕"
             textSize = 14.5f
-            setTextColor(Color.parseColor("#B0B4CC"))
+            setTextColor(Color.parseColor("#D6DAEE"))
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#24263B"))
-                cornerRadius = 16 * dp
-            }
+            background = ZapGlassDrawables.GlassPillDrawable(dp, cornerRadiusDp = 16f, selected = false)
             layoutParams = LinearLayout.LayoutParams(d(32), d(32))
+            ZapGlassDrawables.attachPressSpring(this, pressedScale = 0.92f)
             setOnClickListener { onClick() }
         }
     }
@@ -211,15 +207,16 @@ object DarkBottomSheet {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(d(14), d(11), d(14), d(11))
-            background = GradientDrawable().apply {
-                cornerRadius = 12 * dp
-                setColor(if (selected) Color.parseColor("#2B1E1B") else Color.parseColor("#202236"))
-                if (selected) setStroke(d(1), Color.parseColor("#66FF6B35"))
-            }
+            background = ZapGlassDrawables.GlassPillDrawable(
+                dp,
+                cornerRadiusDp = 14f,
+                selected = selected
+            )
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = d(6) }
+            ).apply { bottomMargin = d(7) }
+            ZapGlassDrawables.attachPressSpring(this, pressedScale = 0.98f)
             setOnClickListener { onClick() }
         }
 

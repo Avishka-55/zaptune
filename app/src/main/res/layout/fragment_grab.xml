@@ -513,12 +513,12 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Space below Quick Sites so Quick Sites sit slightly lower while mountains remain visible above bottom nav -->
+            <!-- Clearance below Quick Sites so cards sit cleanly above the floating glass bottom dock -->
             <Space
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="0.46"
-                android:minHeight="26dp" />
+                android:minHeight="94dp" />
         </LinearLayout>
     </ScrollView>
 

@@ -13,4 +13,11 @@
     <color name="zaptune_soon_bg">#3A3A4A</color>
     <color name="zaptune_stroke">#33334A</color>
     <color name="zaptune_small_btn">#2A2A3E</color>
+
+    <!-- Liquid / Smoked Glass UI tokens -->
+    <color name="zaptune_glass_surface">#C41B1C2E</color>
+    <color name="zaptune_glass_surface_strong">#E0171828</color>
+    <color name="zaptune_glass_rim_top">#4CFFFFFF</color>
+    <color name="zaptune_glass_rim_soft">#1EFFFFFF</color>
+    <color name="zaptune_glass_accent_fill">#38FF7A18</color>
 </resources>
