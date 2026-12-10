@@ -14,7 +14,6 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -22,10 +21,11 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 
 /**
- * Friendly 1-time First-Launch Permission Setup sheet covering ALL Android versions (API 21..35+):
- * - Android 13+ (API 33+): Notifications + Media (Audio/Video/Images) + Unrestricted Battery
- * - Android 10-12 (API 29-32): Storage (READ_EXTERNAL_STORAGE) + Unrestricted Battery
- * - Android 6-9 (API 23-28): Storage (READ + WRITE_EXTERNAL_STORAGE) + Unrestricted Battery
+ * Clean, user-friendly 1-time First-Launch Permission Setup sheet covering
+ * ALL Android versions (Android 5 through Android 16):
+ * - Android 13+ (API 33+): Notifications + Media (Audio/Video/Images) + Background Play
+ * - Android 10-12 (API 29-32): Storage (READ_EXTERNAL_STORAGE) + Background Play
+ * - Android 6-9 (API 23-28): Storage (READ + WRITE_EXTERNAL_STORAGE) + Background Play
  * - Android 5.x (API 21-22): Install-time permissions already granted (skipped automatically)
  */
 class FirstRunPermissionsHelper(
@@ -43,7 +43,6 @@ class FirstRunPermissionsHelper(
     fun maybeShowOnFirstLaunch() {
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_DONE, false)) return
-        // On Android 5.x (API 21-22), runtime permissions & Doze battery exemption don't exist
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
             markDone()
             return
@@ -147,16 +146,17 @@ class FirstRunPermissionsHelper(
         val ctx = activity
         val dp = ctx.resources.displayMetrics.density
         fun d(v: Int) = (v * dp).toInt()
+        val accent = ZapThemeManager.activeAccent(ctx)
 
         val dlg = DarkBottomSheet.createDialog(ctx)
-        val root = DarkBottomSheet.createContainer(ctx, horizontalPadDp = 16)
+        val root = DarkBottomSheet.createContainer(ctx, horizontalPadDp = 18)
 
         root.addView(
             DarkBottomSheet.createHeader(
                 ctx = ctx,
                 title = "Quick Setup",
-                subtitle = "Allow permissions for smooth background audio & downloads",
-                badge = "1-time",
+                subtitle = "Enable permissions for smooth playback & downloads",
+                badge = null,
                 onClose = {
                     markDone()
                     dlg.dismiss()
@@ -165,6 +165,7 @@ class FirstRunPermissionsHelper(
         )
 
         fun buildPermissionRow(
+            iconEmoji: String,
             title: String,
             subtitle: String,
             onTap: () -> Unit
@@ -172,9 +173,9 @@ class FirstRunPermissionsHelper(
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(d(14), d(11), d(14), d(11))
+                setPadding(d(12), d(10), d(12), d(10))
                 background = GradientDrawable().apply {
-                    cornerRadius = 13 * dp
+                    cornerRadius = 14 * dp
                     setColor(ContextCompat.getColor(ctx, R.color.zaptune_sheet_row))
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -183,15 +184,27 @@ class FirstRunPermissionsHelper(
                 ).apply { bottomMargin = d(8) }
                 setOnClickListener { onTap() }
             }
+            val iconCircle = TextView(ctx).apply {
+                text = iconEmoji
+                textSize = 15f
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(ZapThemeManager.withAlpha(accent, 0.14f))
+                }
+                layoutParams = LinearLayout.LayoutParams(d(34), d(34)).apply {
+                    marginEnd = d(11)
+                }
+            }
             val textCol = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = d(10)
+                    marginEnd = d(8)
                 }
             }
             textCol.addView(TextView(ctx).apply {
                 text = title
-                textSize = 14f
+                textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_text))
             })
@@ -202,14 +215,16 @@ class FirstRunPermissionsHelper(
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = d(2) }
+                ).apply { topMargin = d(1) }
             })
             val statusBadge = TextView(ctx).apply {
                 textSize = 11.5f
                 setTypeface(null, Typeface.BOLD)
                 gravity = Gravity.CENTER
+                minWidth = d(58)
                 setPadding(d(10), d(5), d(10), d(5))
             }
+            row.addView(iconCircle)
             row.addView(textCol)
             row.addView(statusBadge)
             return row to statusBadge
@@ -217,8 +232,9 @@ class FirstRunPermissionsHelper(
 
         if (needsNotificationPermission()) {
             val (row, badge) = buildPermissionRow(
+                iconEmoji = "🔔",
                 title = "Notifications",
-                subtitle = "Show download progress & lockscreen player controls"
+                subtitle = "Download progress & lockscreen controls"
             ) {
                 if (!isNotificationGranted()) {
                     pendingBatteryPromptAfterRuntime = false
@@ -233,8 +249,9 @@ class FirstRunPermissionsHelper(
 
         if (requiredMediaPermissions().isNotEmpty()) {
             val (row, badge) = buildPermissionRow(
-                title = "Music & Media Storage",
-                subtitle = "Play local songs, view statuses & save downloads"
+                iconEmoji = "🎵",
+                title = "Music & Storage",
+                subtitle = "Play local songs & save downloads"
             ) {
                 val missing = requiredMediaPermissions().filter {
                     ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED
@@ -252,8 +269,9 @@ class FirstRunPermissionsHelper(
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             val (row, badge) = buildPermissionRow(
-                title = "Unrestricted Battery",
-                subtitle = "Keep background audio & screen-locked downloads running"
+                iconEmoji = "⚡",
+                title = "Background Play",
+                subtitle = "Keep locked-screen audio & downloads active"
             ) {
                 if (!isBatteryUnrestricted()) {
                     launchBatteryOptimizationPrompt()
@@ -265,12 +283,14 @@ class FirstRunPermissionsHelper(
             rowBatteryBadge = null
         }
 
+        // Balanced 50/50 pill footer buttons (compact & friendly — no stretched single bar)
         val btnRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = d(6) }
+            ).apply { topMargin = d(8) }
         }
 
         btnRow.addView(TextView(ctx).apply {
@@ -281,13 +301,11 @@ class FirstRunPermissionsHelper(
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 setColor(ContextCompat.getColor(ctx, R.color.zaptune_sheet_row))
-                cornerRadius = 12 * dp
+                cornerRadius = 21 * dp
             }
-            setPadding(d(18), 0, d(18), 0)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                d(44)
-            ).apply { marginEnd = d(8) }
+            layoutParams = LinearLayout.LayoutParams(0, d(42), 1f).apply {
+                marginEnd = d(10)
+            }
             setOnClickListener {
                 markDone()
                 dlg.dismiss()
@@ -295,18 +313,18 @@ class FirstRunPermissionsHelper(
         })
 
         val cta = TextView(ctx).apply {
-            text = "Allow All"
-            textSize = 14f
+            text = "Allow"
+            textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
             background = ZapThemeManager.makeAccentPillDrawable(
                 density = dp,
-                accent = ZapThemeManager.activeAccent(ctx),
+                accent = accent,
                 secondary = ZapThemeManager.activeSecondaryAccent(ctx),
-                cornerRadiusDp = 12f
+                cornerRadiusDp = 21f
             )
-            layoutParams = LinearLayout.LayoutParams(0, d(44), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, d(42), 1f)
             setOnClickListener {
                 val missingRuntime = missingRuntimePermissions()
                 when {
@@ -345,17 +363,17 @@ class FirstRunPermissionsHelper(
         fun styleBadge(badge: TextView?, granted: Boolean) {
             if (badge == null) return
             if (granted) {
-                badge.text = "Allowed ✓"
+                badge.text = "✓ Done"
                 badge.setTextColor(grantedColor)
                 badge.background = GradientDrawable().apply {
-                    cornerRadius = 10 * dp
+                    cornerRadius = 12 * dp
                     setColor(ZapThemeManager.withAlpha(grantedColor, 0.14f))
                 }
             } else {
                 badge.text = "Allow"
                 badge.setTextColor(accent)
                 badge.background = GradientDrawable().apply {
-                    cornerRadius = 10 * dp
+                    cornerRadius = 12 * dp
                     setColor(ZapThemeManager.withAlpha(accent, 0.16f))
                 }
             }
@@ -365,7 +383,7 @@ class FirstRunPermissionsHelper(
         styleBadge(rowMediaBadge, isMediaGranted())
         styleBadge(rowBatteryBadge, isBatteryUnrestricted())
 
-        primaryBtn?.text = if (allApplicableGranted()) "Done ✓" else "Allow All"
+        primaryBtn?.text = if (allApplicableGranted()) "Done ✓" else "Allow"
     }
 
     private fun maybeAutoComplete() {

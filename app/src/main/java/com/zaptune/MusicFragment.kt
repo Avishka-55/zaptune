@@ -728,27 +728,40 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private fun handleIncomingAudioIntent(incoming: Intent) {
         val uri = incoming.data ?: return
         val localFile = resolveAudioUriToFile(uri)
-        if (localFile != null && localFile.isFile && localFile.canRead()) {
+        if (localFile != null) {
             val parent = localFile.parentFile
-            val siblings = parent?.listFiles()
-                ?.filter { it.isFile && isSupportedAudioFile(it.name) }
-                ?.sortedBy { it.name.lowercase() }
-                ?.takeIf { it.isNotEmpty() }
-                ?: listOf(localFile)
-            val startIdx = siblings.indexOfFirst { it.absolutePath == localFile.absolutePath }
-                .coerceAtLeast(0)
+            val fsSiblings = if (localFile.canRead()) {
+                parent?.listFiles()
+                    ?.filter { it.isFile && isSupportedAudioFile(it.name) }
+                    ?.sortedBy { it.name.lowercase() }
+                    .orEmpty()
+            } else {
+                emptyList()
+            }
             val folderName = parent?.name ?: "Audio"
-            YouTubePlaybackService.stopAndClear(requireContext())
-            startService(
-                Intent(requireContext(), PlayerService::class.java).apply {
-                    action = PlayerService.ACTION_PLAY
-                    putStringArrayListExtra(
-                        PlayerService.EXTRA_PATHS,
-                        ArrayList(siblings.map { it.absolutePath })
-                    )
-                    putExtra(PlayerService.EXTRA_INDEX, startIdx)
-                    putExtra(PlayerService.EXTRA_FOLDER_LABEL, folderName)
+            // On Android 10-16 scoped storage, File.listFiles() often returns empty/1 item;
+            // fall back to MediaStore sibling scan so Up Next always gets the full folder!
+            val resolvedPairs: List<Pair<String, String>> = if (fsSiblings.size > 1) {
+                fsSiblings.map { it.absolutePath to "" }
+            } else {
+                val msSiblings = queryMediaStoreFolderSiblings(parent?.absolutePath)
+                if (msSiblings.any { it.first == localFile.absolutePath } && msSiblings.size > 1) {
+                    msSiblings
+                } else if (fsSiblings.isNotEmpty()) {
+                    fsSiblings.map { it.absolutePath to "" }
+                } else {
+                    listOf(localFile.absolutePath to uri.toString())
                 }
+            }
+            val startIdx = resolvedPairs.indexOfFirst { it.first == localFile.absolutePath }
+                .coerceAtLeast(0)
+            YouTubePlaybackService.stopAndClear(requireContext())
+            PlayerService.startPlayQueue(
+                context = requireContext(),
+                paths = resolvedPairs.map { it.first },
+                uris = resolvedPairs.map { it.second },
+                startIndex = startIdx,
+                folderLabel = folderName
             )
         } else {
             val displayName = queryUriDisplayName(uri)
@@ -780,9 +793,8 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val path = cursor.getString(0)
-                        if (!path.isNullOrBlank()) {
-                            val f = File(path)
-                            if (f.isFile && f.canRead()) return f
+                        if (!path.isNullOrBlank() && path.startsWith("/")) {
+                            return File(path)
                         }
                     }
                 }
@@ -1535,7 +1547,76 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         updatePlayerUi()
     }
 
+    private fun queryMediaStoreFolderSiblings(parentDirPath: String?): List<Pair<String, String>> {
+        if (parentDirPath.isNullOrBlank()) return emptyList()
+        val prefix = if (parentDirPath.endsWith("/")) parentDirPath else "$parentDirPath/"
+        val results = mutableListOf<Pair<String, String>>()
+        try {
+            @Suppress("DEPRECATION")
+            val projection = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.DATA,
+                MediaStore.Audio.Media.DISPLAY_NAME
+            )
+            @Suppress("DEPRECATION")
+            val selection = "${MediaStore.Audio.Media.DATA} LIKE ?"
+            val args = arrayOf("$prefix%")
+            contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                "${MediaStore.Audio.Media.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val path = if (dataCol >= 0) cursor.getString(dataCol) else null
+                    if (path.isNullOrBlank()) continue
+                    // Only direct children in the same folder (skip nested subfolders)
+                    val rel = path.removePrefix(prefix)
+                    if (rel.contains('/')) continue
+                    val name = (if (nameCol >= 0) cursor.getString(nameCol) else null) ?: File(path).name
+                    if (!isSupportedAudioFile(name)) continue
+                    val uriStr = if (idCol >= 0) {
+                        ContentUris.withAppendedId(
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                            cursor.getLong(idCol)
+                        ).toString()
+                    } else {
+                        ""
+                    }
+                    results.add(path to uriStr)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return results
+    }
+
     private fun resumeLastPlayed(last: PlayerService.LastPlayed) {
+        val ctx = requireContext()
+        // 1. Prefer the exact full persisted queue saved by PlayerService (works immediately
+        //    even after closing/reopening the app before library scan finishes, and preserves
+        //    custom playlists & large folders without ever collapsing to 1 song!).
+        val savedQueue = PlayerService.getSavedQueue(ctx)
+        if (savedQueue != null && savedQueue.paths.size > 1) {
+            val savedIdx = savedQueue.paths.indexOfFirst { it == last.file.absolutePath }
+                .takeIf { it >= 0 } ?: savedQueue.index.coerceIn(0, savedQueue.paths.lastIndex)
+            YouTubePlaybackService.stopAndClear(ctx)
+            PlayerService.startPlayQueue(
+                context = ctx,
+                paths = savedQueue.paths,
+                uris = savedQueue.uris,
+                startIndex = savedIdx,
+                folderLabel = savedQueue.folderLabel.ifBlank { last.folderLabel.ifBlank { "All Music" } },
+                seekMs = last.positionMs
+            )
+            return
+        }
+
+        // 2. Fallback to scanned in-memory library (All Music, matching folder, or custom playlist)
         val visibleFolders = allFolders.filter { isFolderVisible(it) }
         val matchingFolder = visibleFolders.firstOrNull { f ->
             f.tracks.any { it.file.absolutePath == last.file.absolutePath }
@@ -1548,27 +1629,35 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             else -> emptyList()
         }
         val idx = scopeTracks.indexOfFirst { it.file.absolutePath == last.file.absolutePath }
-        val paths = if (idx >= 0) {
-            ArrayList(scopeTracks.map { it.file.absolutePath })
+        val paths: List<String>
+        val uris: List<String>
+        val startIdx: Int
+        if (idx >= 0 && scopeTracks.size > 1) {
+            paths = scopeTracks.map { it.file.absolutePath }
+            uris = scopeTracks.map { it.contentUri?.toString() ?: "" }
+            startIdx = idx
         } else {
-            arrayListOf(last.file.absolutePath)
-        }
-        val uris = if (idx >= 0) {
-            ArrayList(scopeTracks.map { it.contentUri?.toString() ?: "" })
-        } else {
-            arrayListOf("")
-        }
-        val startIdx = if (idx >= 0) idx else 0
-        YouTubePlaybackService.stopAndClear(requireContext())
-        startService(
-            Intent(requireContext(), PlayerService::class.java).apply {
-                action = PlayerService.ACTION_PLAY
-                putStringArrayListExtra(PlayerService.EXTRA_PATHS, paths)
-                putStringArrayListExtra(PlayerService.EXTRA_URIS, uris)
-                putExtra(PlayerService.EXTRA_INDEX, startIdx)
-                putExtra(PlayerService.EXTRA_FOLDER_LABEL, last.folderLabel.ifBlank { "All Music" })
-                putExtra(PlayerService.EXTRA_SEEK_MS, last.positionMs)
+            // 3. If library hasn't finished scanning yet, pull sibling tracks directly from MediaStore
+            val msSiblings = queryMediaStoreFolderSiblings(last.file.parentFile?.absolutePath)
+            val msIdx = msSiblings.indexOfFirst { it.first == last.file.absolutePath }
+            if (msIdx >= 0 && msSiblings.size > 1) {
+                paths = msSiblings.map { it.first }
+                uris = msSiblings.map { it.second }
+                startIdx = msIdx
+            } else {
+                paths = listOf(last.file.absolutePath)
+                uris = listOf("")
+                startIdx = 0
             }
+        }
+        YouTubePlaybackService.stopAndClear(ctx)
+        PlayerService.startPlayQueue(
+            context = ctx,
+            paths = paths,
+            uris = uris,
+            startIndex = startIdx,
+            folderLabel = last.folderLabel.ifBlank { "All Music" },
+            seekMs = last.positionMs
         )
     }
 
@@ -3025,20 +3114,12 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private fun playFolderTracks(tracks: List<AudioTrack>, startIndex: Int, folderLabel: String) {
         if (tracks.isEmpty()) return
         YouTubePlaybackService.stopAndClear(requireContext())
-        startService(
-            Intent(requireContext(), PlayerService::class.java).apply {
-                action = PlayerService.ACTION_PLAY
-                putStringArrayListExtra(
-                    PlayerService.EXTRA_PATHS,
-                    ArrayList(tracks.map { it.file.absolutePath })
-                )
-                putStringArrayListExtra(
-                    PlayerService.EXTRA_URIS,
-                    ArrayList(tracks.map { it.contentUri?.toString() ?: "" })
-                )
-                putExtra(PlayerService.EXTRA_INDEX, startIndex)
-                putExtra(PlayerService.EXTRA_FOLDER_LABEL, folderLabel)
-            }
+        PlayerService.startPlayQueue(
+            context = requireContext(),
+            paths = tracks.map { it.file.absolutePath },
+            uris = tracks.map { it.contentUri?.toString() ?: "" },
+            startIndex = startIndex,
+            folderLabel = folderLabel
         )
     }
 
