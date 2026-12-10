@@ -230,8 +230,8 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                         addToTop = false
                     )
                     rowStatus[entry.url]?.setTextColor(
-                        if (entry.status == "Done") Color.parseColor("#6EE7B7")
-                        else Color.parseColor("#FF7A7A")
+                        if (entry.status == "Done") ContextCompat.getColor(ctx, R.color.zaptune_active)
+                        else ContextCompat.getColor(ctx, R.color.zaptune_danger)
                     )
                     if (entry.status == "Failed") {
                         rowRetry[entry.url]?.visibility = View.VISIBLE
@@ -328,12 +328,21 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
             setTypeface(null, if (primary) Typeface.BOLD else Typeface.NORMAL)
             setTextColor(
                 when {
-                    danger -> Color.parseColor("#FF7A7A")
+                    danger -> ContextCompat.getColor(ctx, R.color.zaptune_danger)
                     primary -> Color.WHITE
                     else -> ContextCompat.getColor(ctx, R.color.zaptune_text)
                 }
             )
-            setBackgroundResource(if (primary) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
+            if (primary) {
+                background = ZapThemeManager.makeAccentPillDrawable(
+                    density = resources.displayMetrics.density,
+                    accent = ZapThemeManager.activeAccent(ctx),
+                    secondary = ZapThemeManager.activeSecondaryAccent(ctx),
+                    cornerRadiusDp = 15f
+                )
+            } else {
+                setBackgroundResource(R.drawable.yt_chip_bg)
+            }
             setPadding(dp(11), 0, dp(11), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -639,12 +648,49 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
         refreshFilterAndChrome()
     }
 
+    private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
+        applyDynamicPalette(palette)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ZapThemeManager.addPaletteListener(paletteListener)
+    }
+
+    override fun onStop() {
+        ZapThemeManager.removePaletteListener(paletteListener)
+        super.onStop()
+    }
+
+    private fun applyDynamicPalette(palette: ZapThemeManager.DynamicPalette) {
+        val ctx = context ?: return
+        val accent = palette.accent(ZapThemeManager.isLightMode(ctx))
+        val secondary = palette.secondaryAccent(ZapThemeManager.isLightMode(ctx))
+        val density = resources.displayMetrics.density
+        if (::filterChips.isInitialized) {
+            updateFilterChipStyles()
+        }
+        rowProgress.values.forEach { bar ->
+            bar.progressTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        rowOpen.values.forEach { btn ->
+            btn.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 15f)
+        }
+    }
+
     private fun updateFilterChipStyles() {
         val ctx = context ?: return
         val colorText = ContextCompat.getColor(ctx, R.color.zaptune_text)
+        val density = resources.displayMetrics.density
+        val accent = ZapThemeManager.activeAccent(ctx)
+        val secondary = ZapThemeManager.activeSecondaryAccent(ctx)
         filterChips.forEach { (filter, chip) ->
             val selected = filter == currentFilter
-            chip.setBackgroundResource(if (selected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
+            if (selected) {
+                chip.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+            } else {
+                chip.setBackgroundResource(R.drawable.yt_chip_bg)
+            }
             chip.setTextColor(if (selected) Color.WHITE else colorText)
             chip.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
         }
@@ -1131,8 +1177,8 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
             setTextIfChanged(statusView, newStatusText)
             statusView.setTextColor(
                 when (state.status) {
-                    DownloadProgressBus.Status.COMPLETE -> Color.parseColor("#6EE7B7")
-                    DownloadProgressBus.Status.FAILED -> Color.parseColor("#FF7A7A")
+                    DownloadProgressBus.Status.COMPLETE -> ContextCompat.getColor(ctx, R.color.zaptune_active)
+                    DownloadProgressBus.Status.FAILED -> ContextCompat.getColor(ctx, R.color.zaptune_danger)
                     DownloadProgressBus.Status.PAUSED -> ContextCompat.getColor(ctx, R.color.zaptune_subtext)
                     else -> ContextCompat.getColor(ctx, R.color.zaptune_orange)
                 }

@@ -47,11 +47,13 @@ class ZapTuneApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        ZapThemeManager.init(this)
         YouTubeRuntimeConfig.init(this)
         registerNetworkResetCallback()
         scheduleIdleCacheHousekeeping()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                ZapThemeManager.applySystemBars(activity)
                 if (activity !is YouTubePlayerActivity) {
                     otherActivityCount++
                 }

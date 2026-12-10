@@ -61,6 +61,16 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
     private lateinit var appVersionText: TextView
     private lateinit var appUpdateStatusText: TextView
     private lateinit var appUpdateBtn: TextView
+    private var dynamicSyncStatusText: TextView? = null
+    private var dynamicSyncSwitch: SwitchCompat? = null
+    private var themeChipsRef: List<Pair<ZapThemeManager.ThemeMode, TextView>> = emptyList()
+    private var concChipsRef: List<Pair<Int, TextView>> = emptyList()
+    private var audioFmtChipsRef: Pair<TextView, TextView>? = null
+    private var styledSwitches: MutableList<SwitchCompat> = mutableListOf()
+
+    private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
+        applyDynamicAccentToSettings(palette)
+    }
 
     @Volatile
     private var cachedSignedIn = false
@@ -113,8 +123,66 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
             context?.let { startActivity(LoginActivity.createLogoutIntent(it)) }
         }
 
+        // ---- Appearance (Theme Mode + Dynamic Album Color Sync) ----
+        styledSwitches.clear()
+        val themeStatusText = view.findViewById<TextView>(R.id.settingsThemeStatus)
+        val themeChips = listOf(
+            ZapThemeManager.ThemeMode.DARK to view.findViewById<TextView>(R.id.chipThemeDark),
+            ZapThemeManager.ThemeMode.LIGHT to view.findViewById<TextView>(R.id.chipThemeLight),
+            ZapThemeManager.ThemeMode.SYSTEM to view.findViewById<TextView>(R.id.chipThemeAuto)
+        )
+        themeChipsRef = themeChips
+        fun refreshThemeChips() {
+            val c = context ?: return
+            val currentMode = ZapThemeManager.getThemeMode(c)
+            val density = resources.displayMetrics.density
+            val accent = ZapThemeManager.activeAccent(c)
+            val secondary = ZapThemeManager.activeSecondaryAccent(c)
+            val sub = ContextCompat.getColor(c, R.color.zaptune_subtext)
+            themeChips.forEach { (mode, chip) ->
+                val isSel = mode == currentMode
+                if (isSel) {
+                    chip.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                    chip.setTextColor(Color.WHITE)
+                } else {
+                    chip.setBackgroundResource(R.drawable.yt_chip_bg)
+                    chip.setTextColor(sub)
+                }
+            }
+            themeStatusText.text = when (currentMode) {
+                ZapThemeManager.ThemeMode.DARK -> "Dark (Default)"
+                ZapThemeManager.ThemeMode.LIGHT -> "Daylight Light"
+                ZapThemeManager.ThemeMode.SYSTEM -> "Follow System"
+            }
+        }
+        themeChips.forEach { (mode, chip) ->
+            chip.setOnClickListener {
+                val c = context ?: return@setOnClickListener
+                if (ZapThemeManager.getThemeMode(c) != mode) {
+                    ZapThemeManager.setThemeMode(c, mode)
+                    refreshThemeChips()
+                }
+            }
+        }
+        refreshThemeChips()
+
+        val dynStatus = view.findViewById<TextView>(R.id.settingsDynamicSyncStatus)
+        val dynSwitch = view.findViewById<SwitchCompat>(R.id.settingsDynamicSync)
+        dynamicSyncStatusText = dynStatus
+        dynamicSyncSwitch = dynSwitch
+        styledSwitches.add(dynSwitch)
+        styleSwitch(ctx, dynSwitch)
+        dynSwitch.isChecked = ZapThemeManager.isDynamicSyncEnabled(ctx)
+        dynSwitch.setOnCheckedChangeListener { _, checked ->
+            context?.let { ZapThemeManager.setDynamicSyncEnabled(it, checked) }
+        }
+        view.findViewById<View>(R.id.rowDynamicSync).setOnClickListener {
+            dynSwitch.toggle()
+        }
+
         // ---- Playback Switches ----
         val screenOffSwitch = view.findViewById<SwitchCompat>(R.id.settingsScreenOffAudio)
+        styledSwitches.add(screenOffSwitch)
         styleSwitch(ctx, screenOffSwitch)
         screenOffSwitch.isChecked = YouTubeStore.isScreenOffAudioOnly(ctx)
         screenOffSwitch.setOnCheckedChangeListener { _, checked ->
@@ -125,6 +193,7 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
         }
 
         val sbSwitch = view.findViewById<SwitchCompat>(R.id.settingsSponsorBlock)
+        styledSwitches.add(sbSwitch)
         styleSwitch(ctx, sbSwitch)
         sbSwitch.isChecked = YouTubeStore.isSponsorBlockEnabled(ctx)
         sbSwitch.setOnCheckedChangeListener { _, checked ->
@@ -135,6 +204,7 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
         }
 
         val prebufferSwitch = view.findViewById<SwitchCompat>(R.id.settingsAudioPrebuffer)
+        styledSwitches.add(prebufferSwitch)
         styleSwitch(ctx, prebufferSwitch)
         prebufferSwitch.isChecked = YouTubeStore.isAudioPrebufferEnabled(ctx)
         prebufferSwitch.setOnCheckedChangeListener { _, checked ->
@@ -154,21 +224,24 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
             4 to view.findViewById<TextView>(R.id.chipConc4),
             6 to view.findViewById<TextView>(R.id.chipConc6)
         )
+        concChipsRef = concChips
         fun refreshConcurrencyChips() {
             val c = context ?: return
             val selected = DownloadPrefs.getConcurrentDownloads(c)
             val resolved = DownloadPrefs.resolvedConcurrency(c)
+            val density = resources.displayMetrics.density
+            val accent = ZapThemeManager.activeAccent(c)
+            val secondary = ZapThemeManager.activeSecondaryAccent(c)
+            val sub = ContextCompat.getColor(c, R.color.zaptune_subtext)
             concChips.forEach { (value, chip) ->
                 val isSel = value == selected
-                chip.setBackgroundResource(
-                    if (isSel) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg
-                )
-                chip.setTextColor(
-                    ContextCompat.getColor(
-                        c,
-                        if (isSel) R.color.zaptune_text else R.color.zaptune_subtext
-                    )
-                )
+                if (isSel) {
+                    chip.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                    chip.setTextColor(Color.WHITE)
+                } else {
+                    chip.setBackgroundResource(R.drawable.yt_chip_bg)
+                    chip.setTextColor(sub)
+                }
             }
             concStatusText.text = when (selected) {
                 0 -> "Auto · ${resolved}×"
@@ -188,13 +261,25 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
         val chipMp3 = view.findViewById<TextView>(R.id.chipAudioMp3)
         val chipM4a = view.findViewById<TextView>(R.id.chipAudioM4a)
         val audioFmtStatus = view.findViewById<TextView>(R.id.settingsAudioFormatStatus)
+        audioFmtChipsRef = chipMp3 to chipM4a
         fun refreshAudioFormatChips() {
             val c = context ?: return
             val isM4a = DownloadPrefs.isFastM4a(c)
-            chipMp3.setBackgroundResource(if (!isM4a) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-            chipMp3.setTextColor(ContextCompat.getColor(c, if (!isM4a) R.color.zaptune_text else R.color.zaptune_subtext))
-            chipM4a.setBackgroundResource(if (isM4a) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-            chipM4a.setTextColor(ContextCompat.getColor(c, if (isM4a) R.color.zaptune_text else R.color.zaptune_subtext))
+            val density = resources.displayMetrics.density
+            val accent = ZapThemeManager.activeAccent(c)
+            val secondary = ZapThemeManager.activeSecondaryAccent(c)
+            val sub = ContextCompat.getColor(c, R.color.zaptune_subtext)
+            if (!isM4a) {
+                chipMp3.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                chipMp3.setTextColor(Color.WHITE)
+                chipM4a.setBackgroundResource(R.drawable.yt_chip_bg)
+                chipM4a.setTextColor(sub)
+            } else {
+                chipMp3.setBackgroundResource(R.drawable.yt_chip_bg)
+                chipMp3.setTextColor(sub)
+                chipM4a.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                chipM4a.setTextColor(Color.WHITE)
+            }
             audioFmtStatus.text = if (isM4a) {
                 "M4A skips re-encoding (~10× faster)"
             } else {
@@ -502,28 +587,17 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
             text = "yt-dlp Engine"
             textSize = 18f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_text))
         })
         val verLabel = TextView(ctx).apply {
             text = "Active: ${YtDlpUpdater.getCachedVersion(ctx)}"
             textSize = 12.5f
-            setTextColor(Color.parseColor("#B0B4CC"))
+            setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_subtext))
         }
         titleCol.addView(verLabel)
         headerRow.addView(titleCol)
 
-        val closeBtn = TextView(ctx).apply {
-            text = "✕"
-            textSize = 15f
-            setTextColor(Color.parseColor("#B0B4CC"))
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#24263B"))
-                cornerRadius = 16 * dp
-            }
-            layoutParams = LinearLayout.LayoutParams(d(32), d(32))
-            setOnClickListener { dialog.dismiss() }
-        }
+        val closeBtn = DarkBottomSheet.createCloseButton(ctx) { dialog.dismiss() }
         headerRow.addView(closeBtn)
         root.addView(headerRow)
 
@@ -531,7 +605,7 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
         val switchCard = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#202236"))
+                setColor(ContextCompat.getColor(ctx, R.color.zaptune_sheet_row))
                 cornerRadius = 14 * dp
             }
             setPadding(d(14), d(4), d(14), d(4))
@@ -698,7 +772,7 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
             text = "ZapTune v${release.version} Available"
             textSize = 18f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_text))
         })
         val sizeStr = if (release.sizeBytes > 0) {
             String.format(" · %.1f MB", release.sizeBytes / (1024.0 * 1024.0))
@@ -708,33 +782,22 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
         titleCol.addView(TextView(ctx).apply {
             text = "v${release.currentVersion} → v${release.version}$sizeStr"
             textSize = 12.5f
-            setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_orange))
+            setTextColor(ZapThemeManager.activeAccent(ctx))
             setTypeface(null, Typeface.BOLD)
         })
         headerRow.addView(titleCol)
 
-        headerRow.addView(TextView(ctx).apply {
-            text = "✕"
-            textSize = 15f
-            setTextColor(Color.parseColor("#B0B4CC"))
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#24263B"))
-                cornerRadius = 16 * dp
-            }
-            layoutParams = LinearLayout.LayoutParams(d(32), d(32))
-            setOnClickListener { dialog.dismiss() }
-        })
+        headerRow.addView(DarkBottomSheet.createCloseButton(ctx) { dialog.dismiss() })
         root.addView(headerRow)
 
         if (release.releaseNotes.isNotBlank()) {
             root.addView(TextView(ctx).apply {
                 text = release.releaseNotes
                 textSize = 12.5f
-                setTextColor(Color.parseColor("#C7CBE0"))
+                setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_text))
                 setLineSpacing(3 * dp, 1f)
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#202236"))
+                    setColor(ContextCompat.getColor(ctx, R.color.zaptune_sheet_row))
                     cornerRadius = 12 * dp
                 }
                 setPadding(d(12), d(10), d(12), d(10))
@@ -756,10 +819,10 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
             text = "Later"
             textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#B0B4CC"))
+            setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_subtext))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#25273E"))
+                setColor(ContextCompat.getColor(ctx, R.color.zaptune_sheet_row))
                 cornerRadius = 12 * dp
             }
             setPadding(d(18), 0, d(18), 0)
@@ -775,10 +838,12 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(ContextCompat.getColor(ctx, R.color.zaptune_orange))
-                cornerRadius = 12 * dp
-            }
+            background = ZapThemeManager.makeAccentPillDrawable(
+                dp,
+                ZapThemeManager.activeAccent(ctx),
+                ZapThemeManager.activeSecondaryAccent(ctx),
+                12f
+            )
             layoutParams = LinearLayout.LayoutParams(0, d(44), 1f)
             setOnClickListener {
                 dialog.dismiss()
@@ -792,6 +857,69 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
         root.addView(btnRow)
 
         DarkBottomSheet.show(dialog, root)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ZapThemeManager.addPaletteListener(paletteListener)
+    }
+
+    override fun onStop() {
+        ZapThemeManager.removePaletteListener(paletteListener)
+        super.onStop()
+    }
+
+    private fun applyDynamicAccentToSettings(palette: ZapThemeManager.DynamicPalette) {
+        val c = context ?: return
+        val isLight = ZapThemeManager.isLightMode(c)
+        val accent = palette.accent(isLight)
+        val secondary = palette.secondaryAccent(isLight)
+        val density = resources.displayMetrics.density
+        val sub = ContextCompat.getColor(c, R.color.zaptune_subtext)
+
+        styledSwitches.forEach { styleSwitch(c, it) }
+        if (::loginBtn.isInitialized) {
+            loginBtn.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+        }
+        val currentMode = ZapThemeManager.getThemeMode(c)
+        themeChipsRef.forEach { (mode, chip) ->
+            if (mode == currentMode) {
+                chip.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                chip.setTextColor(Color.WHITE)
+            } else {
+                chip.setBackgroundResource(R.drawable.yt_chip_bg)
+                chip.setTextColor(sub)
+            }
+        }
+        val selectedConc = DownloadPrefs.getConcurrentDownloads(c)
+        concChipsRef.forEach { (value, chip) ->
+            if (value == selectedConc) {
+                chip.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                chip.setTextColor(Color.WHITE)
+            } else {
+                chip.setBackgroundResource(R.drawable.yt_chip_bg)
+                chip.setTextColor(sub)
+            }
+        }
+        audioFmtChipsRef?.let { (mp3, m4a) ->
+            val isM4a = DownloadPrefs.isFastM4a(c)
+            if (!isM4a) {
+                mp3.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                mp3.setTextColor(Color.WHITE)
+                m4a.setBackgroundResource(R.drawable.yt_chip_bg)
+                m4a.setTextColor(sub)
+            } else {
+                mp3.setBackgroundResource(R.drawable.yt_chip_bg)
+                mp3.setTextColor(sub)
+                m4a.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                m4a.setTextColor(Color.WHITE)
+            }
+        }
+        dynamicSyncStatusText?.text = when {
+            !ZapThemeManager.isDynamicSyncEnabled(c) -> "Off · Using ZapTune Sunset Orange"
+            palette.isSynced && !palette.trackTitle.isNullOrBlank() -> "Synced · ${palette.trackTitle}"
+            else -> "Matches UI accent to the playing song"
+        }
     }
 
     private fun buildSheetSwitchRow(
@@ -815,12 +943,12 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
             textCol.addView(TextView(ctx).apply {
                 text = title
                 textSize = 14f
-                setTextColor(Color.WHITE)
+                setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_text))
             })
             textCol.addView(TextView(ctx).apply {
                 text = subtitle
                 textSize = 11.5f
-                setTextColor(Color.parseColor("#9DA2BD"))
+                setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_subtext))
             })
             addView(textCol)
             addView(sw)
@@ -829,13 +957,20 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
     }
 
     private fun styleSwitch(ctx: Context, sw: SwitchCompat) {
-        val orange = ContextCompat.getColor(ctx, R.color.zaptune_orange)
+        val accent = ZapThemeManager.activeAccent(ctx)
+        val isLight = ZapThemeManager.isLightMode(ctx)
         val thumbStates = arrayOf(
             intArrayOf(android.R.attr.state_checked),
             intArrayOf()
         )
-        sw.thumbTintList = ColorStateList(thumbStates, intArrayOf(Color.WHITE, Color.parseColor("#B5B9D0")))
-        sw.trackTintList = ColorStateList(thumbStates, intArrayOf(orange, Color.parseColor("#353852")))
+        sw.thumbTintList = ColorStateList(
+            thumbStates,
+            intArrayOf(Color.WHITE, if (isLight) Color.parseColor("#FFFFFF") else Color.parseColor("#B5B9D0"))
+        )
+        sw.trackTintList = ColorStateList(
+            thumbStates,
+            intArrayOf(accent, if (isLight) Color.parseColor("#CFD3E2") else Color.parseColor("#353852"))
+        )
     }
 
     private fun dirSize(dir: File): Long {

@@ -4,7 +4,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#05070D">
+    android:background="@color/zaptune_bg">
 
     <!-- Responsive dual-layer Saturn + full mountain horizon backdrop (CosmosBackdropDrawable) -->
     <View
@@ -82,7 +82,7 @@
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
             android:text="@string/tab_search"
-            android:textColor="#000000"
+            android:textColor="@color/zaptune_active_tab_text"
             android:textSize="14.5sp"
             android:textStyle="bold" />
 
@@ -95,7 +95,7 @@
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
             android:text="@string/tab_youtube"
-            android:textColor="#EBFFFFFF"
+            android:textColor="@color/zaptune_text"
             android:textSize="14.5sp" />
 
         <TextView
@@ -107,7 +107,7 @@
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
             android:text="@string/tab_music"
-            android:textColor="#EBFFFFFF"
+            android:textColor="@color/zaptune_text"
             android:textSize="14.5sp" />
 
         <TextView
@@ -119,7 +119,7 @@
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
             android:text="@string/tab_more"
-            android:textColor="#EBFFFFFF"
+            android:textColor="@color/zaptune_text"
             android:textSize="14.5sp" />
     </LinearLayout>
 
@@ -182,7 +182,7 @@
                         android:layout_height="19dp"
                         android:layout_marginStart="11dp"
                         android:layout_marginEnd="11dp"
-                        android:background="#36FFFFFF" />
+                        android:background="@color/zaptune_divider" />
 
                     <EditText
                         android:id="@+id/linkInput"
@@ -448,7 +448,7 @@
                         android:gravity="center"
                         android:maxLines="1"
                         android:text="YouTube"
-                        android:textColor="#EBFFFFFF"
+                        android:textColor="@color/zaptune_text"
                         android:textSize="12sp" />
                 </LinearLayout>
 
@@ -478,7 +478,7 @@
                         android:gravity="center"
                         android:maxLines="1"
                         android:text="@string/site_wa_status"
-                        android:textColor="#EBFFFFFF"
+                        android:textColor="@color/zaptune_text"
                         android:textSize="12sp" />
                 </LinearLayout>
 
@@ -508,7 +508,7 @@
                         android:gravity="center"
                         android:maxLines="1"
                         android:text="@string/tab_more"
-                        android:textColor="#EBFFFFFF"
+                        android:textColor="@color/zaptune_text"
                         android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>

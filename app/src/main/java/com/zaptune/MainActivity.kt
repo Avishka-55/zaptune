@@ -57,6 +57,15 @@ class MainActivity : AppCompatActivity() {
 
     private var activeTab = TAB_GRAB
     private var navAnimGeneration = 0
+    private var dynamicAccentColor: Int = 0
+
+    private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
+        val nextAccent = palette.accent(ZapThemeManager.isLightMode(this))
+        if (nextAccent != dynamicAccentColor && ::navSlots.isInitialized) {
+            dynamicAccentColor = nextAccent
+            renderBottomNavState(activeTab, animate = false)
+        }
+    }
 
     private val fadeThroughIn = PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f)
     private val fadeOutInterp = AccelerateInterpolator(1.2f)
@@ -121,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         val initialTab = savedInstanceState?.getInt(STATE_ACTIVE_TAB, TAB_GRAB)
             ?: resolveTabFromIntent(intent)
         activeTab = initialTab
+        dynamicAccentColor = ZapThemeManager.activeAccent(this)
         ensureTabFragment(initialTab, showImmediately = true)
         renderBottomNavState(initialTab, animate = false)
         ZapTuneApp.refreshFloatingBubble(this)
@@ -129,6 +139,16 @@ class MainActivity : AppCompatActivity() {
         refreshSettingsUpdateDot()
         maybeCheckAppUpdate()
         scheduleBackgroundYtDlpAutoUpdate()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ZapThemeManager.addPaletteListener(paletteListener)
+    }
+
+    override fun onStop() {
+        ZapThemeManager.removePaletteListener(paletteListener)
+        super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -253,17 +273,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderBottomNavState(selectedIndex: Int, animate: Boolean) {
-        val orange = ContextCompat.getColor(this, R.color.zaptune_orange)
+        val accent = if (dynamicAccentColor != 0) dynamicAccentColor else ZapThemeManager.activeAccent(this)
         val muted = ContextCompat.getColor(this, R.color.zaptune_tab_text)
+        val density = resources.displayMetrics.density
+        val pillAlpha = if (ZapThemeManager.isLightMode(this)) 0.16f else 0.20f
         navSlots.forEach { slot ->
             val selected = slot.index == selectedIndex
             ImageViewCompat.setImageTintList(
                 slot.icon,
-                ColorStateList.valueOf(if (selected) orange else muted)
+                ColorStateList.valueOf(if (selected) accent else muted)
             )
-            slot.label.setTextColor(if (selected) orange else muted)
+            slot.label.setTextColor(if (selected) accent else muted)
             slot.label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
 
+            slot.pill.background = ZapThemeManager.makeSoftAccentPillDrawable(
+                density = density,
+                accent = accent,
+                alphaFraction = pillAlpha,
+                cornerRadiusDp = 16f
+            )
             slot.pill.animate().cancel()
             if (selected) {
                 if (animate) {

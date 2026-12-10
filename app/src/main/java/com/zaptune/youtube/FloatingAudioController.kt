@@ -27,6 +27,7 @@ import android.widget.TextView
 import com.zaptune.PlayerActivity
 import com.zaptune.PlayerService
 import com.zaptune.R
+import com.zaptune.ZapThemeManager
 import kotlin.math.abs
 
 /**
@@ -580,6 +581,7 @@ class FloatingAudioController(
 
         pillTitle?.text = audio.title
         pillPlayPause?.text = if (audio.isPlaying) "⏸" else "▶"
+        bubbleRing?.setRingColor(ZapThemeManager.activeAccent(activity))
         bubbleRing?.setProgress(audio.progress)
         bindArtwork(audio)
 

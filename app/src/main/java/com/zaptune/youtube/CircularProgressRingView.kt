@@ -30,6 +30,13 @@ class CircularProgressRingView @JvmOverloads constructor(
     private val oval = RectF()
     private var progress: Float = 0f
 
+    fun setRingColor(color: Int) {
+        if (fgPaint.color != color) {
+            fgPaint.color = color
+            invalidate()
+        }
+    }
+
     fun setProgress(fraction: Float) {
         val clamped = fraction.coerceIn(0f, 1f)
         if (kotlin.math.abs(clamped - progress) >= 0.004f || clamped == 0f) {

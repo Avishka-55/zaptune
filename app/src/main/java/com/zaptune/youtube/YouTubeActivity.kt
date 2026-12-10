@@ -34,6 +34,7 @@ import com.zaptune.BrowseActivity
 import com.zaptune.ZapTuneApp
 import com.zaptune.LoginActivity
 import com.zaptune.R
+import com.zaptune.ZapThemeManager
 import com.zaptune.engine.WebViewCookieSync
 import java.util.concurrent.Executors
 
@@ -617,17 +618,18 @@ class YouTubeActivity : AppCompatActivity() {
         setPlaylistSkeletonVisible(false)
         playlistBanner.visibility = View.GONE
         updateSwipeRefreshEnabled()
+        val density = resources.displayMetrics.density
+        val accent = ZapThemeManager.activeAccent(this)
+        val secondary = ZapThemeManager.activeSecondaryAccent(this)
         tabViews.forEach { (t, view) ->
             val selected = t == tab
-            view.setBackgroundResource(
-                if (selected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg
-            )
-            view.setTextColor(
-                ContextCompat.getColor(
-                    this,
-                    if (selected) R.color.zaptune_text else R.color.zaptune_subtext
-                )
-            )
+            if (selected) {
+                view.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 18f)
+                view.setTextColor(Color.WHITE)
+            } else {
+                view.setBackgroundResource(R.drawable.yt_chip_bg)
+                view.setTextColor(ContextCompat.getColor(this, R.color.zaptune_subtext))
+            }
         }
         updateFilterRowVisibility()
         updateTopicChipsVisibility()
@@ -663,10 +665,12 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     private fun setupPullToRefresh() {
-        swipeRefresh.setProgressBackgroundColorSchemeColor(Color.parseColor("#22243A"))
+        swipeRefresh.setProgressBackgroundColorSchemeColor(
+            ContextCompat.getColor(this, R.color.zaptune_card)
+        )
         swipeRefresh.setColorSchemeColors(
-            ContextCompat.getColor(this, R.color.zaptune_orange),
-            Color.parseColor("#FF9E75")
+            ZapThemeManager.activeAccent(this),
+            ZapThemeManager.activeSecondaryAccent(this)
         )
         swipeRefresh.setOnRefreshListener {
             refreshCurrentExploreFeed()
@@ -1057,17 +1061,18 @@ class YouTubeActivity : AppCompatActivity() {
         chipWatchLater.visibility = View.GONE
         signedInFeedMode = SignedInFeedMode.NONE
         updateFilterRowVisibility()
+        val density = resources.displayMetrics.density
+        val accent = ZapThemeManager.activeAccent(this)
+        val secondary = ZapThemeManager.activeSecondaryAccent(this)
         filterChips.forEach { (filter, chip) ->
             val selected = filter == currentFilter
-            chip.setBackgroundResource(
-                if (selected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg
-            )
-            chip.setTextColor(
-                ContextCompat.getColor(
-                    this,
-                    if (selected) R.color.zaptune_text else R.color.zaptune_subtext
-                )
-            )
+            if (selected) {
+                chip.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+                chip.setTextColor(Color.WHITE)
+            } else {
+                chip.setBackgroundResource(R.drawable.yt_chip_bg)
+                chip.setTextColor(ContextCompat.getColor(this, R.color.zaptune_subtext))
+            }
         }
         updateTopicChipsVisibility()
     }
@@ -1103,13 +1108,18 @@ class YouTubeActivity : AppCompatActivity() {
             val chipView = TextView(this).apply {
                 text = section.label
                 textSize = 12f
-                setTextColor(
-                    ContextCompat.getColor(
-                        this@YouTubeActivity,
-                        if (isSelected) R.color.zaptune_text else R.color.zaptune_subtext
+                if (isSelected) {
+                    setTextColor(Color.WHITE)
+                    background = ZapThemeManager.makeAccentPillDrawable(
+                        dp,
+                        ZapThemeManager.activeAccent(this@YouTubeActivity),
+                        ZapThemeManager.activeSecondaryAccent(this@YouTubeActivity),
+                        16f
                     )
-                )
-                setBackgroundResource(if (isSelected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
+                } else {
+                    setTextColor(ContextCompat.getColor(this@YouTubeActivity, R.color.zaptune_subtext))
+                    setBackgroundResource(R.drawable.yt_chip_bg)
+                }
                 setPadding((12 * dp).toInt(), (6 * dp).toInt(), (12 * dp).toInt(), (6 * dp).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -1182,15 +1192,18 @@ class YouTubeActivity : AppCompatActivity() {
             val chipView = TextView(this).apply {
                 text = chipData.label
                 textSize = 11.5f
-                setTextColor(
-                    ContextCompat.getColor(
-                        this@YouTubeActivity,
-                        if (isSelected) R.color.zaptune_text else R.color.zaptune_subtext
+                if (isSelected) {
+                    setTextColor(Color.WHITE)
+                    background = ZapThemeManager.makeAccentPillDrawable(
+                        dp,
+                        ZapThemeManager.activeAccent(this@YouTubeActivity),
+                        ZapThemeManager.activeSecondaryAccent(this@YouTubeActivity),
+                        16f
                     )
-                )
-                setBackgroundResource(
-                    if (isSelected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg
-                )
+                } else {
+                    setTextColor(ContextCompat.getColor(this@YouTubeActivity, R.color.zaptune_subtext))
+                    setBackgroundResource(R.drawable.yt_chip_bg)
+                }
                 setPadding((11 * dp).toInt(), (5 * dp).toInt(), (11 * dp).toInt(), (5 * dp).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,

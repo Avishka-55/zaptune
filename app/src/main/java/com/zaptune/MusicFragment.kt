@@ -238,6 +238,14 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     private var currentTheme: AlbumColorExtractor.ThemeColors = AlbumColorExtractor.DEFAULT
     private var themeAnimator: ValueAnimator? = null
+    private var nowPlayingBackdropDrawable: ZapChromeDrawables.DynamicPlayerBackdropDrawable? = null
+    private var lyricsBackdropDrawable: ZapChromeDrawables.DynamicPlayerBackdropDrawable? = null
+    private var dynamicAccentColor: Int = 0
+    private var dynamicSecondaryColor: Int = 0
+
+    private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
+        applyDynamicChrome(palette)
+    }
 
     private var service: PlayerService? = null
     private var bound = false
@@ -393,6 +401,16 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         // Hardware-rounded clipping for mini-player album art thumb (API 21+)
         miniArtBox.outlineProvider = ViewOutlineProvider.BACKGROUND
         miniArtBox.clipToOutline = true
+        nowPlayingBackdropDrawable = ZapChromeDrawables.DynamicPlayerBackdropDrawable(
+            AlbumColorExtractor.DEFAULT.backdrop,
+            AlbumColorExtractor.DEFAULT.secondaryBackdrop
+        )
+        lyricsBackdropDrawable = ZapChromeDrawables.DynamicPlayerBackdropDrawable(
+            AlbumColorExtractor.DEFAULT.lyricsBackdrop,
+            AlbumColorExtractor.DEFAULT.secondaryBackdrop
+        )
+        nowPlayingSheet.background = nowPlayingBackdropDrawable
+        lyricsSheet.background = lyricsBackdropDrawable
         applyAlbumTheme(AlbumColorExtractor.DEFAULT, animate = false)
 
 
@@ -1159,7 +1177,71 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             lastArtKey = null
             clearArtwork()
             applyAlbumTheme(AlbumColorExtractor.DEFAULT, animate = true)
+            ZapThemeManager.notifyPlaybackIdle()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ZapThemeManager.addPaletteListener(paletteListener)
+    }
+
+    override fun onStop() {
+        ZapThemeManager.removePaletteListener(paletteListener)
+        super.onStop()
+    }
+
+    private fun applyDynamicChrome(palette: ZapThemeManager.DynamicPalette) {
+        val ctx = context ?: return
+        val light = ZapThemeManager.isLightMode(ctx)
+        val accent = palette.accent(light)
+        val secondary = palette.secondaryAccent(light)
+        dynamicAccentColor = accent
+        dynamicSecondaryColor = secondary
+        val density = resources.displayMetrics.density
+
+        if (::miniProgress.isInitialized) {
+            miniProgress.progressTintList = ColorStateList.valueOf(accent)
+        }
+        if (::miniPlayPause.isInitialized) {
+            miniPlayPause.background = ZapThemeManager.makeAccentPillDrawable(
+                density = density,
+                accent = accent,
+                secondary = secondary,
+                cornerRadiusDp = 20f
+            )
+        }
+        if (::miniArtFallback.isInitialized) {
+            miniArtFallback.setTextColor(accent)
+        }
+        if (::tabAll.isInitialized && ::tabFolders.isInitialized && ::tabPlaylists.isInitialized) {
+            styleMusicLibraryTabs()
+        }
+    }
+
+    private fun styleMusicLibraryTabs() {
+        val ctx = context ?: return
+        val density = resources.displayMetrics.density
+        val accent = if (dynamicAccentColor != 0) dynamicAccentColor else ZapThemeManager.activeAccent(ctx)
+        val secondary = if (dynamicSecondaryColor != 0) dynamicSecondaryColor else ZapThemeManager.activeSecondaryAccent(ctx)
+        val subColor = ContextCompat.getColor(ctx, R.color.zaptune_subtext)
+
+        val foldersSelected = viewMode == ViewMode.FOLDERS || viewMode == ViewMode.FOLDER_SONGS
+        val playlistsSelected = viewMode == ViewMode.PLAYLISTS || viewMode == ViewMode.PLAYLIST_SONGS
+        val allSelected = viewMode == ViewMode.ALL_MUSIC
+
+        fun styleTab(tab: TextView, selected: Boolean) {
+            if (selected) {
+                tab.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 18f)
+                tab.setTextColor(Color.WHITE)
+            } else {
+                tab.setBackgroundResource(R.drawable.yt_chip_bg)
+                tab.setTextColor(subColor)
+            }
+        }
+        styleTab(tabFolders, foldersSelected)
+        styleTab(tabPlaylists, playlistsSelected)
+        styleTab(tabAll, allSelected)
     }
 
     // ---- Dynamic Album-Art Color Theme ----
@@ -1167,19 +1249,27 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private fun applyBitmapTheme(bitmap: Bitmap?) {
         val extracted = AlbumColorExtractor.extract(bitmap)
         applyAlbumTheme(extracted, animate = true)
+        val title = if (::miniTitle.isInitialized) miniTitle.text?.toString() else null
+        ZapThemeManager.notifyExtractedFromPlayer(
+            colors = extracted,
+            trackTitle = title,
+            sourceKey = lastArtKey ?: "player_art"
+        )
     }
 
     private fun applyAlbumTheme(theme: AlbumColorExtractor.ThemeColors, animate: Boolean) {
         themeAnimator?.cancel()
         val startBg = currentTheme.backdrop
         val endBg = theme.backdrop
+        val startSec = currentTheme.secondaryBackdrop
+        val endSec = theme.secondaryBackdrop
         val startLyrics = currentTheme.lyricsBackdrop
         val endLyrics = theme.lyricsBackdrop
         currentTheme = theme
         npWave.setWaveColor(theme.waveAccent)
 
-        if (!animate || startBg == endBg) {
-            setBackdropColorImmediate(endBg, endLyrics)
+        if (!animate || (startBg == endBg && startSec == endSec)) {
+            setBackdropColorImmediate(endBg, endSec, endLyrics)
             return
         }
         val eval = ArgbEvaluator()
@@ -1188,20 +1278,23 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             addUpdateListener { anim ->
                 val f = anim.animatedValue as Float
                 val cBg = eval.evaluate(f, startBg, endBg) as Int
+                val cSec = eval.evaluate(f, startSec, endSec) as Int
                 val cLyr = eval.evaluate(f, startLyrics, endLyrics) as Int
-                setBackdropColorImmediate(cBg, cLyr)
+                setBackdropColorImmediate(cBg, cSec, cLyr)
             }
             start()
         }
     }
 
-    private fun setBackdropColorImmediate(backdropColor: Int, lyricsBackdropColor: Int) {
-        nowPlayingSheet.setBackgroundColor(backdropColor)
+    private fun setBackdropColorImmediate(backdropColor: Int, secondaryColor: Int, lyricsBackdropColor: Int) {
+        nowPlayingBackdropDrawable?.setColors(backdropColor, secondaryColor)
+            ?: nowPlayingSheet.setBackgroundColor(backdropColor)
         npArtFade.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.TRANSPARENT, Color.argb(145, Color.red(backdropColor), Color.green(backdropColor), Color.blue(backdropColor)), backdropColor)
         )
-        lyricsSheet.setBackgroundColor(lyricsBackdropColor)
+        lyricsBackdropDrawable?.setColors(lyricsBackdropColor, secondaryColor)
+            ?: lyricsSheet.setBackgroundColor(lyricsBackdropColor)
     }
 
     private fun clearArtwork() {
@@ -2753,16 +2846,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         val visibleFolders = allFolders.filter { isFolderVisible(it) }
         val q = searchQuery.lowercase()
 
-        val foldersSelected = viewMode == ViewMode.FOLDERS || viewMode == ViewMode.FOLDER_SONGS
-        val playlistsSelected = viewMode == ViewMode.PLAYLISTS || viewMode == ViewMode.PLAYLIST_SONGS
-        val allSelected = viewMode == ViewMode.ALL_MUSIC
-
-        tabFolders.setBackgroundResource(if (foldersSelected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-        tabFolders.setTextColor(ContextCompat.getColor(requireContext(), if (foldersSelected) R.color.zaptune_text else R.color.zaptune_subtext))
-        tabPlaylists.setBackgroundResource(if (playlistsSelected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-        tabPlaylists.setTextColor(ContextCompat.getColor(requireContext(), if (playlistsSelected) R.color.zaptune_text else R.color.zaptune_subtext))
-        tabAll.setBackgroundResource(if (allSelected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-        tabAll.setTextColor(ContextCompat.getColor(requireContext(), if (allSelected) R.color.zaptune_text else R.color.zaptune_subtext))
+        styleMusicLibraryTabs()
 
         when (viewMode) {
             ViewMode.FOLDERS -> {
