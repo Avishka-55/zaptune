@@ -85,14 +85,14 @@ object DarkBottomSheet {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#18192B"))
+                setColor(ContextCompat.getColor(ctx, R.color.zaptune_sheet_bg))
                 cornerRadii = floatArrayOf(22 * dp, 22 * dp, 22 * dp, 22 * dp, 0f, 0f, 0f, 0f)
             }
             setPadding(d(horizontalPadDp), d(10), d(horizontalPadDp), d(18))
             // Drag handle pill
             addView(View(ctx).apply {
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#3A3D58"))
+                    setColor(ContextCompat.getColor(ctx, R.color.zaptune_sheet_handle))
                     cornerRadius = 3 * dp
                 }
                 layoutParams = LinearLayout.LayoutParams(d(38), d(4)).apply {
@@ -112,7 +112,9 @@ object DarkBottomSheet {
     ): LinearLayout {
         val dp = ctx.resources.displayMetrics.density
         fun d(v: Int) = (v * dp).toInt()
-        val orange = ContextCompat.getColor(ctx, R.color.zaptune_orange)
+        val accent = ZapThemeManager.activeAccent(ctx)
+        val textColor = ContextCompat.getColor(ctx, R.color.zaptune_text)
+        val subColor = ContextCompat.getColor(ctx, R.color.zaptune_subtext)
 
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -136,7 +138,7 @@ object DarkBottomSheet {
             text = title
             textSize = 17.5f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            setTextColor(textColor)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
@@ -145,9 +147,9 @@ object DarkBottomSheet {
                 text = badge
                 textSize = 11f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(orange)
+                setTextColor(accent)
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#2B1E1B"))
+                    setColor(ZapThemeManager.withAlpha(accent, 0.16f))
                     cornerRadius = 10 * dp
                 }
                 setPadding(d(8), d(2), d(8), d(2))
@@ -163,7 +165,7 @@ object DarkBottomSheet {
             leftCol.addView(TextView(ctx).apply {
                 text = subtitle
                 textSize = 12f
-                setTextColor(Color.parseColor("#9DA2BD"))
+                setTextColor(subColor)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(
@@ -183,10 +185,10 @@ object DarkBottomSheet {
         return TextView(ctx).apply {
             text = "✕"
             textSize = 14.5f
-            setTextColor(Color.parseColor("#B0B4CC"))
+            setTextColor(ContextCompat.getColor(ctx, R.color.zaptune_subtext))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#24263B"))
+                setColor(ContextCompat.getColor(ctx, R.color.zaptune_sheet_row))
                 cornerRadius = 16 * dp
             }
             layoutParams = LinearLayout.LayoutParams(d(32), d(32))
@@ -205,7 +207,10 @@ object DarkBottomSheet {
     ): LinearLayout {
         val dp = ctx.resources.displayMetrics.density
         fun d(v: Int) = (v * dp).toInt()
-        val orange = ContextCompat.getColor(ctx, R.color.zaptune_orange)
+        val accent = ZapThemeManager.activeAccent(ctx)
+        val textColor = ContextCompat.getColor(ctx, R.color.zaptune_text)
+        val subColor = ContextCompat.getColor(ctx, R.color.zaptune_subtext)
+        val rowBg = ContextCompat.getColor(ctx, R.color.zaptune_sheet_row)
 
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -213,8 +218,8 @@ object DarkBottomSheet {
             setPadding(d(14), d(11), d(14), d(11))
             background = GradientDrawable().apply {
                 cornerRadius = 12 * dp
-                setColor(if (selected) Color.parseColor("#2B1E1B") else Color.parseColor("#202236"))
-                if (selected) setStroke(d(1), Color.parseColor("#66FF6B35"))
+                setColor(if (selected) ZapThemeManager.withAlpha(accent, 0.14f) else rowBg)
+                if (selected) setStroke(d(1), ZapThemeManager.withAlpha(accent, 0.45f))
             }
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -237,7 +242,7 @@ object DarkBottomSheet {
             text = title
             textSize = 14f
             setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (selected) Color.WHITE else Color.parseColor("#E2E5F2"))
+            setTextColor(if (selected) accent else textColor)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         })
@@ -246,9 +251,9 @@ object DarkBottomSheet {
                 text = badge
                 textSize = 10f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(if (selected) Color.WHITE else orange)
+                setTextColor(if (selected) Color.WHITE else accent)
                 background = GradientDrawable().apply {
-                    setColor(if (selected) orange else Color.parseColor("#33FF6B35"))
+                    setColor(if (selected) accent else ZapThemeManager.withAlpha(accent, 0.18f))
                     cornerRadius = 6 * dp
                 }
                 setPadding(d(6), d(1), d(6), d(1))
@@ -264,7 +269,7 @@ object DarkBottomSheet {
             textCol.addView(TextView(ctx).apply {
                 text = subtitle
                 textSize = 11.5f
-                setTextColor(if (selected) Color.parseColor("#E3B4A4") else Color.parseColor("#8F95B2"))
+                setTextColor(subColor)
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 layoutParams = LinearLayout.LayoutParams(
@@ -280,13 +285,13 @@ object DarkBottomSheet {
                 text = "✓"
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
-                setTextColor(orange)
+                setTextColor(accent)
             })
         } else if (!trailingText.isNullOrBlank()) {
             row.addView(TextView(ctx).apply {
                 text = trailingText
                 textSize = 15f
-                setTextColor(Color.parseColor("#9DA2BD"))
+                setTextColor(subColor)
             })
         }
         return row

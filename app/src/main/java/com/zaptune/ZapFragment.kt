@@ -55,6 +55,15 @@ class ZapFragment : Fragment(), MainActivity.TabFragment {
     private lateinit var clipboardActionBtn: TextView
     private lateinit var clipboardDismissBtn: TextView
     private lateinit var mainTabs: List<TextView>
+    private var meshDrawable: ZapChromeDrawables.AmbientMeshBackdropDrawable? = null
+    private var topBarDrawable: ZapChromeDrawables.TopBarGlowDrawable? = null
+    private var searchPillDrawable: ZapChromeDrawables.SearchPillGlowDrawable? = null
+    private var headerBrandTextView: TextView? = null
+    private var grabArrowBtn: View? = null
+
+    private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
+        applyDynamicPalette(palette)
+    }
 
     private var detectedClipboardUrl: String? = null
     private var dismissedClipboardUrl: String? = null
@@ -97,40 +106,42 @@ class ZapFragment : Fragment(), MainActivity.TabFragment {
         val ctx = requireContext()
         val density = resources.displayMetrics.density
 
-        // Minimalist Option 1 ambient mesh spotlight synced smoothly to the search pill center
+        val isLight = ZapThemeManager.isLightMode(ctx)
+        // Ambient mesh spotlight synced smoothly to the search pill center
         val backdrop = view.findViewById<View>(R.id.grabCosmosBackdrop)
         val searchGlowWrap = view.findViewById<FrameLayout>(R.id.searchGlowWrap)
-        val meshDrawable = ZapChromeDrawables.AmbientMeshBackdropDrawable()
-        backdrop.background = meshDrawable
+        val mesh = ZapChromeDrawables.AmbientMeshBackdropDrawable(isLightMode = isLight)
+        meshDrawable = mesh
+        backdrop.background = mesh
         fun syncSpotlight() {
             if (backdrop.height <= 0 || searchGlowWrap.height <= 0) return
             val rootLoc = IntArray(2)
             val searchLoc = IntArray(2)
             backdrop.getLocationInWindow(rootLoc)
             searchGlowWrap.getLocationInWindow(searchLoc)
-            meshDrawable.focusYPx = (searchLoc[1] - rootLoc[1]) + searchGlowWrap.height * 0.5f
+            mesh.focusYPx = (searchLoc[1] - rootLoc[1]) + searchGlowWrap.height * 0.5f
         }
         searchGlowWrap.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncSpotlight() }
         searchGlowWrap.post { syncSpotlight() }
 
-        // Top nav bar: Option A midnight-indigo with flush 32dp curved bottom & subtle glow
-        view.findViewById<FrameLayout>(R.id.header).background =
-            ZapChromeDrawables.TopBarGlowDrawable(density)
+        // Top nav bar: flush 32dp curved bottom adapting to Dark/Light + Dynamic Sync
+        val topBar = ZapChromeDrawables.TopBarGlowDrawable(density, isLightMode = isLight)
+        topBarDrawable = topBar
+        view.findViewById<FrameLayout>(R.id.header).background = topBar
         ZapChromeDrawables.getTightBrandLogo(ctx)?.let { tightLogo ->
             view.findViewById<ImageView>(R.id.headerBrandIcon).setImageBitmap(tightLogo)
         }
-        val brandText = view.findViewById<TextView>(R.id.headerBrandText)
-        val orangeColor = ContextCompat.getColor(ctx, R.color.zaptune_orange)
-        brandText.text = SpannableStringBuilder("ZapTune®").apply {
-            setSpan(ForegroundColorSpan(Color.WHITE), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(ForegroundColorSpan(orangeColor), 3, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(SuperscriptSpan(), 7, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(RelativeSizeSpan(0.54f), 7, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+        headerBrandTextView = view.findViewById(R.id.headerBrandText)
+        grabArrowBtn = view.findViewById(R.id.grabButton)
 
-        // Smoked-glass search capsule with subtle silver-white rim + softened orange flares
-        searchGlowWrap.background =
-            ZapChromeDrawables.SearchPillGlowDrawable(density, glowInsetYDp = 12f)
+        // Capsule search bar adapting to Dark/Light + Dynamic Sync
+        val pillDrawable = ZapChromeDrawables.SearchPillGlowDrawable(
+            density = density,
+            glowInsetYDp = 12f,
+            isLightMode = isLight
+        )
+        searchPillDrawable = pillDrawable
+        searchGlowWrap.background = pillDrawable
 
         linkInput = view.findViewById(R.id.linkInput)
         clearLinkButton = view.findViewById(R.id.clearLinkButton)
@@ -524,14 +535,68 @@ class ZapFragment : Fragment(), MainActivity.TabFragment {
         clipboardBanner.visibility = View.VISIBLE
     }
 
+    override fun onStart() {
+        super.onStart()
+        ZapThemeManager.addPaletteListener(paletteListener)
+    }
+
+    override fun onStop() {
+        ZapThemeManager.removePaletteListener(paletteListener)
+        super.onStop()
+    }
+
+    private fun applyDynamicPalette(palette: ZapThemeManager.DynamicPalette) {
+        val ctx = context ?: return
+        val isLight = ZapThemeManager.isLightMode(ctx)
+        val accent = palette.accent(isLight)
+        val secondary = palette.secondaryAccent(isLight)
+        val textColor = ContextCompat.getColor(ctx, R.color.zaptune_text)
+        val density = resources.displayMetrics.density
+
+        meshDrawable?.setAccentColors(accent, secondary)
+        topBarDrawable?.setAccentColors(accent, secondary)
+        searchPillDrawable?.setAccentColor(accent)
+        headerBrandTextView?.text = SpannableStringBuilder("ZapTune®").apply {
+            setSpan(ForegroundColorSpan(textColor), 0, 3, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(ForegroundColorSpan(accent), 3, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(SuperscriptSpan(), 7, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(RelativeSizeSpan(0.54f), 7, 8, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        grabArrowBtn?.background = ZapThemeManager.makeAccentPillDrawable(
+            density = density,
+            accent = accent,
+            secondary = secondary,
+            cornerRadiusDp = 24f
+        )
+        if (::clipboardActionBtn.isInitialized) {
+            clipboardActionBtn.background = ZapThemeManager.makeAccentPillDrawable(
+                density = density,
+                accent = accent,
+                secondary = secondary,
+                cornerRadiusDp = 18f
+            )
+        }
+        if (::linkDownloadBtn.isInitialized) {
+            linkDownloadBtn.background = ZapThemeManager.makeAccentPillDrawable(
+                density = density,
+                accent = accent,
+                secondary = secondary,
+                cornerRadiusDp = 18f
+            )
+        }
+    }
+
     private fun selectTopTab(selected: TextView, animate: Boolean) {
+        val ctx = context ?: return
+        val inactiveColor = ContextCompat.getColor(ctx, R.color.zaptune_text)
+        val activeColor = ContextCompat.getColor(ctx, R.color.zaptune_active_tab_text)
         mainTabs.forEach {
             it.setBackgroundResource(android.R.color.transparent)
-            it.setTextColor(Color.parseColor("#EBFFFFFF"))
+            it.setTextColor(inactiveColor)
             it.setTypeface(null, Typeface.NORMAL)
         }
         selected.setBackgroundResource(R.drawable.tab_selected)
-        selected.setTextColor(Color.BLACK)
+        selected.setTextColor(activeColor)
         selected.setTypeface(null, Typeface.BOLD)
         if (animate) {
             selected.animate().cancel()

@@ -1,0 +1,35 @@
+<resources>
+    <!-- ZapTune Midnight Dark palette (default): deep charcoal-indigo base,
+         elevated midnight cards, crisp white text, Sunset Orange & Coral Pink accents. -->
+    <color name="zaptune_bg">#12121C</color>
+    <color name="zaptune_card">#1E1E2E</color>
+    <color name="zaptune_card_pressed">#262840</color>
+    <color name="zaptune_card_stroke">#00000000</color>
+    <color name="zaptune_nav">#0E0E16</color>
+    <color name="zaptune_status_bar">#0E0E16</color>
+    <color name="zaptune_orange">#FF7A18</color>
+    <color name="zaptune_pink">#FF3D77</color>
+    <color name="zaptune_text">#FFFFFF</color>
+    <color name="zaptune_subtext">#B8B8CC</color>
+    <color name="zaptune_tab_text">#9A9AB0</color>
+    <color name="zaptune_active">#22C55E</color>
+    <color name="zaptune_danger">#FF7A7A</color>
+    <color name="zaptune_soon_bg">#3A3A4A</color>
+    <color name="zaptune_stroke">#33334A</color>
+    <color name="zaptune_small_btn">#2A2A3E</color>
+    <color name="zaptune_divider">#1AFFFFFF</color>
+    <color name="zaptune_divider_fade">#44FFFFFF</color>
+    <color name="zaptune_chip_bg">#26263A</color>
+    <color name="zaptune_chip_stroke">#383854</color>
+    <color name="zaptune_icon_tint">#E8EEF8</color>
+    <color name="zaptune_active_tab_bg">#FFFFFF</color>
+    <color name="zaptune_active_tab_text">#000000</color>
+    <color name="zaptune_sheet_bg">#18192B</color>
+    <color name="zaptune_sheet_row">#202236</color>
+    <color name="zaptune_sheet_row_selected">#2B1E1B</color>
+    <color name="zaptune_sheet_handle">#3A3D58</color>
+    <color name="zaptune_art_start">#2A223B</color>
+    <color name="zaptune_art_end">#181826</color>
+    <color name="zaptune_yt_bar">#1B1B2E</color>
+    <color name="zaptune_link_card_bg">#EB161826</color>
+</resources>

@@ -131,7 +131,7 @@
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
                 android:text="⬇ Save"
-                android:textColor="@color/zaptune_text"
+                android:textColor="#FFFFFF"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
 

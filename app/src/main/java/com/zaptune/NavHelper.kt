@@ -134,6 +134,7 @@ object NavHelper {
             val badge = badgeView ?: return
             if (count > 0) {
                 badge.text = if (count > 9) "9+" else count.toString()
+                (badge.background as? GradientDrawable)?.setColor(ZapThemeManager.activeAccent(activity))
                 badge.visibility = View.VISIBLE
             } else {
                 badge.visibility = View.GONE

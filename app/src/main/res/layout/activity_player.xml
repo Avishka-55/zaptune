@@ -9,7 +9,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/zaptune_bg">
+    android:background="@color/zaptune_bg"
+    android:descendantFocusability="beforeDescendants"
+    android:focusable="true"
+    android:focusableInTouchMode="true">
 
     <!-- Main Library + Compact Mini-Player (hosted inside MainActivity above pinned bottomNav) -->
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -120,7 +123,7 @@
                     android:background="@drawable/yt_chip_selected"
                     android:gravity="center"
                     android:text="🎵 All Music"
-                    android:textColor="@color/zaptune_text"
+                    android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -207,7 +210,7 @@
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
                     android:text="▶ Play"
-                    android:textColor="@color/zaptune_text"
+                    android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -262,7 +265,7 @@
                         android:paddingStart="18dp"
                         android:paddingEnd="18dp"
                         android:text="🔍 Search on YouTube ↗"
-                        android:textColor="@color/zaptune_text"
+                        android:textColor="#FFFFFF"
                         android:textSize="13sp"
                         android:textStyle="bold"
                         android:visibility="gone" />
@@ -318,7 +321,7 @@
                         android:paddingStart="10dp"
                         android:paddingEnd="10dp"
                         android:text="📺 Watch Video ↗"
-                        android:textColor="@color/zaptune_text"
+                        android:textColor="#FFFFFF"
                         android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
@@ -402,7 +405,8 @@
                         android:background="@drawable/yt_chip_bg"
                         android:contentDescription="Next song"
                         android:padding="8dp"
-                        android:src="@drawable/ic_media_next_white" />
+                        android:src="@drawable/ic_media_next_white"
+                        android:tint="@color/zaptune_text" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
@@ -415,7 +419,9 @@
         android:layout_height="match_parent"
         android:background="#1A172B"
         android:clickable="true"
+        android:descendantFocusability="beforeDescendants"
         android:focusable="true"
+        android:focusableInTouchMode="true"
         android:orientation="vertical"
         android:visibility="gone">
 

@@ -41,6 +41,8 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.zaptune.youtube.YouTubePlaybackService
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.random.Random
@@ -67,6 +69,21 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
         val durationMs: Int
     )
 
+    data class SavedQueue(
+        val paths: List<String>,
+        val uris: List<String>,
+        val index: Int,
+        val folderLabel: String
+    )
+
+    private data class PendingQueuePayload(
+        val paths: List<String>,
+        val uris: List<String>,
+        val index: Int,
+        val folderLabel: String,
+        val seekMs: Int
+    )
+
     companion object {
         const val ACTION_PLAY = "com.zaptune.player.PLAY"
         const val ACTION_PLAY_URI = "com.zaptune.player.PLAY_URI"
@@ -89,6 +106,110 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
         private const val KEY_LAST_FOLDER = "last_folder"
         private const val KEY_LAST_POS_MS = "last_pos_ms"
         private const val KEY_LAST_DUR_MS = "last_dur_ms"
+        private const val QUEUE_FILE_NAME = "player_last_queue.json"
+        private const val EXTRA_USE_PENDING_QUEUE = "use_pending_queue"
+
+        @Volatile
+        private var pendingQueuePayload: PendingQueuePayload? = null
+
+        /**
+         * Safely starts local playback of an arbitrarily large music folder/playlist
+         * without hitting Android's 1 MB Intent Binder transaction limit, and persists
+         * the full queue so closing & reopening the app never shrinks the queue to 1 track.
+         */
+        fun startPlayQueue(
+            context: Context,
+            paths: List<String>,
+            uris: List<String> = emptyList(),
+            startIndex: Int = 0,
+            folderLabel: String = "All Music",
+            seekMs: Int = 0
+        ) {
+            if (paths.isEmpty()) return
+            val safeIdx = startIndex.coerceIn(0, paths.lastIndex)
+            val normalizedUris = if (uris.size == paths.size) {
+                uris
+            } else {
+                List(paths.size) { i -> uris.getOrNull(i).orEmpty() }
+            }
+            pendingQueuePayload = PendingQueuePayload(
+                paths = paths.toList(),
+                uris = normalizedUris,
+                index = safeIdx,
+                folderLabel = folderLabel,
+                seekMs = seekMs.coerceAtLeast(0)
+            )
+            val intent = Intent(context, PlayerService::class.java).apply {
+                action = ACTION_PLAY
+                putExtra(EXTRA_USE_PENDING_QUEUE, true)
+                // Also include small queues directly in Intent extras for cross-process fallback
+                if (paths.size <= 120) {
+                    putStringArrayListExtra(EXTRA_PATHS, ArrayList(paths))
+                    putStringArrayListExtra(EXTRA_URIS, ArrayList(normalizedUris))
+                }
+                putExtra(EXTRA_INDEX, safeIdx)
+                putExtra(EXTRA_FOLDER_LABEL, folderLabel)
+                putExtra(EXTRA_SEEK_MS, seekMs.coerceAtLeast(0))
+            }
+            context.startService(intent)
+        }
+
+        fun getSavedQueue(context: Context): SavedQueue? {
+            return try {
+                val file = File(context.applicationContext.filesDir, QUEUE_FILE_NAME)
+                if (!file.isFile) return null
+                val root = JSONObject(file.readText())
+                val pathsArr = root.optJSONArray("paths") ?: return null
+                val urisArr = root.optJSONArray("uris")
+                val paths = ArrayList<String>(pathsArr.length())
+                val uris = ArrayList<String>(pathsArr.length())
+                for (i in 0 until pathsArr.length()) {
+                    val p = pathsArr.optString(i)
+                    if (p.isNotBlank()) {
+                        paths.add(p)
+                        uris.add(urisArr?.optString(i).orEmpty())
+                    }
+                }
+                if (paths.isEmpty()) return null
+                val savedIdx = root.optInt("index", 0).coerceIn(0, paths.lastIndex)
+                val label = root.optString("folderLabel", "")
+                SavedQueue(paths = paths, uris = uris, index = savedIdx, folderLabel = label)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+        private fun writeSavedQueueAsync(
+            context: Context,
+            paths: List<String>,
+            uris: List<String>,
+            index: Int,
+            folderLabel: String
+        ) {
+            if (paths.isEmpty()) return
+            val appCtx = context.applicationContext
+            val pathsCopy = paths.toList()
+            val urisCopy = uris.toList()
+            val safeIdx = index.coerceIn(0, pathsCopy.lastIndex)
+            Thread {
+                try {
+                    val root = JSONObject().apply {
+                        put("index", safeIdx)
+                        put("folderLabel", folderLabel)
+                        put("paths", JSONArray(pathsCopy))
+                        put("uris", JSONArray(urisCopy))
+                    }
+                    val target = File(appCtx.filesDir, QUEUE_FILE_NAME)
+                    val tmp = File(appCtx.filesDir, "$QUEUE_FILE_NAME.tmp")
+                    tmp.writeText(root.toString())
+                    if (!tmp.renameTo(target)) {
+                        target.writeText(root.toString())
+                        tmp.delete()
+                    }
+                } catch (_: Throwable) {
+                }
+            }.apply { isDaemon = true }.start()
+        }
 
         fun getLastPlayed(context: Context): LastPlayed? {
             val prefs = context.getSharedPreferences(LAST_PREFS, Context.MODE_PRIVATE)
@@ -380,11 +501,28 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_PLAY -> {
-                val paths = intent.getStringArrayListExtra(EXTRA_PATHS) ?: arrayListOf()
-                val uriStrings = intent.getStringArrayListExtra(EXTRA_URIS)
-                val idx = intent.getIntExtra(EXTRA_INDEX, 0)
-                folderLabel = intent.getStringExtra(EXTRA_FOLDER_LABEL).orEmpty()
-                val seekMs = intent.getIntExtra(EXTRA_SEEK_MS, 0).coerceAtLeast(0)
+                val pending = if (intent.getBooleanExtra(EXTRA_USE_PENDING_QUEUE, false)) {
+                    pendingQueuePayload.also { pendingQueuePayload = null }
+                } else {
+                    null
+                }
+                val paths: List<String>
+                val uriStrings: List<String>?
+                val idx: Int
+                val seekMs: Int
+                if (pending != null && pending.paths.isNotEmpty()) {
+                    paths = pending.paths
+                    uriStrings = pending.uris
+                    idx = pending.index
+                    folderLabel = pending.folderLabel
+                    seekMs = pending.seekMs
+                } else {
+                    paths = intent.getStringArrayListExtra(EXTRA_PATHS) ?: arrayListOf()
+                    uriStrings = intent.getStringArrayListExtra(EXTRA_URIS)
+                    idx = intent.getIntExtra(EXTRA_INDEX, 0)
+                    folderLabel = intent.getStringExtra(EXTRA_FOLDER_LABEL).orEmpty()
+                    seekMs = intent.getIntExtra(EXTRA_SEEK_MS, 0).coerceAtLeast(0)
+                }
                 if (paths.isNotEmpty()) {
                     externalUri = null
                     externalTitle = ""
@@ -393,6 +531,13 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
                         uriStrings?.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                     }
                     index = idx.coerceIn(0, playlist.size - 1)
+                    writeSavedQueueAsync(
+                        context = applicationContext,
+                        paths = paths,
+                        uris = playlistUris.map { it?.toString().orEmpty() },
+                        index = index,
+                        folderLabel = folderLabel
+                    )
                     startPlayback(initialSeekMs = seekMs)
                 }
             }
@@ -566,6 +711,21 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
                 startPlayback()
             } else if (ext != null) {
                 startUriPlayback(ext)
+            } else {
+                // Restore full persisted queue if service restarted (e.g. from notification/headset resume)
+                val saved = getSavedQueue(applicationContext)
+                if (saved != null && saved.paths.isNotEmpty()) {
+                    externalUri = null
+                    externalTitle = ""
+                    playlist = saved.paths.map { File(it) }
+                    playlistUris = saved.uris.map { u -> u.takeIf { it.isNotBlank() }?.let { Uri.parse(it) } }
+                    index = saved.index.coerceIn(0, playlist.lastIndex)
+                    folderLabel = saved.folderLabel
+                    val seek = getLastPlayed(applicationContext)?.takeIf {
+                        it.file.absolutePath == playlist.getOrNull(index)?.absolutePath
+                    }?.positionMs ?: 0
+                    startPlayback(initialSeekMs = seek)
+                }
             }
             return
         }
@@ -633,6 +793,15 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
             .putInt(KEY_LAST_POS_MS, pos)
             .putInt(KEY_LAST_DUR_MS, dur)
             .apply()
+        if (playlist.isNotEmpty() && index in playlist.indices) {
+            writeSavedQueueAsync(
+                context = applicationContext,
+                paths = playlist.map { it.absolutePath },
+                uris = playlistUris.map { it?.toString().orEmpty() },
+                index = index,
+                folderLabel = folderLabel
+            )
+        }
     }
 
     private fun currentUri(): Uri? = playlistUris.getOrNull(index)

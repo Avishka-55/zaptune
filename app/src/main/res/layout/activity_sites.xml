@@ -55,7 +55,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#14FFFFFF" />
+        android:background="@color/zaptune_divider" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -79,7 +79,7 @@
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.08"
                 android:text="OPEN IN ZAPTUNE"
-                android:textColor="#8E93AD"
+                android:textColor="@color/zaptune_subtext"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -133,7 +133,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:text="›"
-                    android:textColor="#6C718C"
+                    android:textColor="@color/zaptune_tab_text"
                     android:textSize="22sp" />
             </LinearLayout>
 
@@ -187,7 +187,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:text="›"
-                    android:textColor="#6C718C"
+                    android:textColor="@color/zaptune_tab_text"
                     android:textSize="22sp" />
             </LinearLayout>
 
@@ -241,7 +241,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:text="›"
-                    android:textColor="#6C718C"
+                    android:textColor="@color/zaptune_tab_text"
                     android:textSize="22sp" />
             </LinearLayout>
 
@@ -252,7 +252,7 @@
                 android:layout_marginTop="20dp"
                 android:letterSpacing="0.08"
                 android:text="DOWNLOAD FROM ANY APP"
-                android:textColor="#8E93AD"
+                android:textColor="@color/zaptune_subtext"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
@@ -300,7 +300,7 @@
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2.5dp"
                     android:text="See a video in Facebook, Instagram, TikTok, X, or YouTube? Share it straight to ZapTune to download HD video or MP3 audio instantly."
-                    android:textColor="#D5D9EA"
+                    android:textColor="@color/zaptune_text"
                     android:textSize="12sp" />
 
                 <!-- Crisp 3-Step Flow Strip (single flat pill, zero extra weight passes) -->
@@ -383,7 +383,7 @@
                     android:layout_weight="1"
                     android:letterSpacing="0.08"
                     android:text="SUPPORTED PLATFORMS"
-                    android:textColor="#8E93AD"
+                    android:textColor="@color/zaptune_subtext"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 

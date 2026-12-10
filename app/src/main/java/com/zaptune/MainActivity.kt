@@ -1,16 +1,14 @@
 package com.zaptune
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
@@ -57,25 +55,36 @@ class MainActivity : AppCompatActivity() {
 
     private var activeTab = TAB_GRAB
     private var navAnimGeneration = 0
+    private var dynamicAccentColor: Int = 0
+
+    private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
+        val nextAccent = palette.accent(ZapThemeManager.isLightMode(this))
+        if (nextAccent != dynamicAccentColor && ::navSlots.isInitialized) {
+            dynamicAccentColor = nextAccent
+            renderBottomNavState(activeTab, animate = false)
+        }
+    }
 
     private val fadeThroughIn = PathInterpolatorCompat.create(0.2f, 0f, 0f, 1f)
     private val fadeOutInterp = AccelerateInterpolator(1.2f)
     private val pillExpandInterp = OvershootInterpolator(1.1f)
     private val pillCollapseInterp = DecelerateInterpolator()
 
-    private val notificationPermissionLauncher =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private lateinit var firstRunPermissions: FirstRunPermissionsHelper
+
+    private val multiplePermissionsLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            if (::firstRunPermissions.isInitialized) {
+                firstRunPermissions.onRuntimePermissionsResult()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                this, Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        firstRunPermissions = FirstRunPermissionsHelper(this) { perms ->
+            multiplePermissionsLauncher.launch(perms)
         }
 
         bottomNav = findViewById(R.id.bottomNav)
@@ -121,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         val initialTab = savedInstanceState?.getInt(STATE_ACTIVE_TAB, TAB_GRAB)
             ?: resolveTabFromIntent(intent)
         activeTab = initialTab
+        dynamicAccentColor = ZapThemeManager.activeAccent(this)
         ensureTabFragment(initialTab, showImmediately = true)
         renderBottomNavState(initialTab, animate = false)
         ZapTuneApp.refreshFloatingBubble(this)
@@ -129,6 +139,35 @@ class MainActivity : AppCompatActivity() {
         refreshSettingsUpdateDot()
         maybeCheckAppUpdate()
         scheduleBackgroundYtDlpAutoUpdate()
+        window.decorView.post {
+            if (!isFinishing && !isDestroyed) {
+                firstRunPermissions.maybeShowOnFirstLaunch()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::firstRunPermissions.isInitialized) {
+            firstRunPermissions.onHostResumed()
+        }
+    }
+
+    override fun onDestroy() {
+        if (::firstRunPermissions.isInitialized) {
+            firstRunPermissions.dismissIfShowing()
+        }
+        super.onDestroy()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ZapThemeManager.addPaletteListener(paletteListener)
+    }
+
+    override fun onStop() {
+        ZapThemeManager.removePaletteListener(paletteListener)
+        super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -150,6 +189,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun isMusicTabActive(): Boolean = activeTab == TAB_MUSIC
+
+    fun hideKeyboardAndClearFocus() {
+        val focused = currentFocus
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        if (focused != null) {
+            focused.clearFocus()
+            imm?.hideSoftInputFromWindow(focused.windowToken, 0)
+        } else {
+            imm?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+        }
+    }
 
     /** Show or hide the pinned bottom bar (used when Music Now Playing / Lyrics goes full-screen). */
     fun setBottomNavVisible(visible: Boolean) {
@@ -178,6 +228,7 @@ class MainActivity : AppCompatActivity() {
         val oldFrag = findTabFragment(prevTab)
         val newFrag = ensureTabFragment(targetTab, showImmediately = false)
         activeTab = targetTab
+        hideKeyboardAndClearFocus()
         setBottomNavVisible(true)
         renderBottomNavState(targetTab, animate = animate)
         ZapTuneApp.refreshFloatingBubble(this)
@@ -253,17 +304,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderBottomNavState(selectedIndex: Int, animate: Boolean) {
-        val orange = ContextCompat.getColor(this, R.color.zaptune_orange)
+        val accent = if (dynamicAccentColor != 0) dynamicAccentColor else ZapThemeManager.activeAccent(this)
         val muted = ContextCompat.getColor(this, R.color.zaptune_tab_text)
+        val density = resources.displayMetrics.density
+        val pillAlpha = if (ZapThemeManager.isLightMode(this)) 0.16f else 0.20f
         navSlots.forEach { slot ->
             val selected = slot.index == selectedIndex
             ImageViewCompat.setImageTintList(
                 slot.icon,
-                ColorStateList.valueOf(if (selected) orange else muted)
+                ColorStateList.valueOf(if (selected) accent else muted)
             )
-            slot.label.setTextColor(if (selected) orange else muted)
+            slot.label.setTextColor(if (selected) accent else muted)
             slot.label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
 
+            slot.pill.background = ZapThemeManager.makeSoftAccentPillDrawable(
+                density = density,
+                accent = accent,
+                alphaFraction = pillAlpha,
+                cornerRadiusDp = 16f
+            )
             slot.pill.animate().cancel()
             if (selected) {
                 if (animate) {

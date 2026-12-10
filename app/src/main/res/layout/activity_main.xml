@@ -20,7 +20,7 @@
         android:id="@+id/bottomNavDivider"
         android:layout_width="0dp"
         android:layout_height="1dp"
-        android:background="#1AFFFFFF"
+        android:background="@color/zaptune_divider"
         app:layout_constraintBottom_toTopOf="@id/bottomNav"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintEnd_toEndOf="parent" />

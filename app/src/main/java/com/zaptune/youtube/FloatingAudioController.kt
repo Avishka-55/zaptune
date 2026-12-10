@@ -20,6 +20,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -27,6 +28,7 @@ import android.widget.TextView
 import com.zaptune.PlayerActivity
 import com.zaptune.PlayerService
 import com.zaptune.R
+import com.zaptune.ZapThemeManager
 import kotlin.math.abs
 
 /**
@@ -580,6 +582,7 @@ class FloatingAudioController(
 
         pillTitle?.text = audio.title
         pillPlayPause?.text = if (audio.isPlaying) "⏸" else "▶"
+        bubbleRing?.setRingColor(ZapThemeManager.activeAccent(activity))
         bubbleRing?.setProgress(audio.progress)
         bindArtwork(audio)
 
@@ -716,6 +719,18 @@ class FloatingAudioController(
     private fun openFullPlayer() {
         val src = activeSource
         setExpanded(false)
+        // Always dismiss any open keyboard before opening full-screen Music/YouTube player
+        try {
+            val imm = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            val focus = activity.currentFocus
+            if (focus != null) {
+                focus.clearFocus()
+                imm?.hideSoftInputFromWindow(focus.windowToken, 0)
+            } else {
+                imm?.hideSoftInputFromWindow(activity.window.decorView.windowToken, 0)
+            }
+        } catch (_: Throwable) {
+        }
         when (src) {
             Source.YOUTUBE -> {
                 if (activity is YouTubePlayerActivity) {

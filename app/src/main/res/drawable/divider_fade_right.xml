@@ -3,6 +3,6 @@
     android:shape="rectangle">
     <gradient
         android:angle="0"
-        android:startColor="#44FFFFFF"
-        android:endColor="#00FFFFFF" />
+        android:startColor="@color/zaptune_divider_fade"
+        android:endColor="@android:color/transparent" />
 </shape>

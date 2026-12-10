@@ -2,10 +2,11 @@ name: Android CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'test/**' ]
     tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: read

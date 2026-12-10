@@ -1,16 +1,35 @@
 <resources>
-    <!-- Option 4 (bold colorful) palette: orange-pink gradient header,
-         dark charcoal content, white text. -->
-    <color name="zaptune_bg">#12121C</color>
-    <color name="zaptune_card">#1E1E2E</color>
-    <color name="zaptune_nav">#0E0E16</color>
-    <color name="zaptune_orange">#FF7A18</color>
-    <color name="zaptune_pink">#FF3D77</color>
-    <color name="zaptune_text">#FFFFFF</color>
-    <color name="zaptune_subtext">#B8B8CC</color>
-    <color name="zaptune_tab_text">#9A9AB0</color>
-    <color name="zaptune_active">#22C55E</color>
-    <color name="zaptune_soon_bg">#3A3A4A</color>
-    <color name="zaptune_stroke">#33334A</color>
-    <color name="zaptune_small_btn">#2A2A3E</color>
+    <!-- Daylight Light palette: clean soft off-white canvas, crisp white cards,
+         high-contrast deep ink text, and ZapTune Sunset Orange / Coral Pink accents. -->
+    <color name="zaptune_bg">#F4F5F9</color>
+    <color name="zaptune_card">#FFFFFF</color>
+    <color name="zaptune_card_pressed">#F0F2F8</color>
+    <color name="zaptune_card_stroke">#E4E6F0</color>
+    <color name="zaptune_nav">#FFFFFF</color>
+    <color name="zaptune_status_bar">#FFFFFF</color>
+    <color name="zaptune_orange">#EA580C</color>
+    <color name="zaptune_pink">#E11D60</color>
+    <color name="zaptune_text">#141522</color>
+    <color name="zaptune_subtext">#5E6278</color>
+    <color name="zaptune_tab_text">#747890</color>
+    <color name="zaptune_active">#16A34A</color>
+    <color name="zaptune_danger">#DC2646</color>
+    <color name="zaptune_soon_bg">#E6E8F0</color>
+    <color name="zaptune_stroke">#D9DCE8</color>
+    <color name="zaptune_small_btn">#ECEEF5</color>
+    <color name="zaptune_divider">#18141522</color>
+    <color name="zaptune_divider_fade">#44141522</color>
+    <color name="zaptune_chip_bg">#ECEEF6</color>
+    <color name="zaptune_chip_stroke">#D8DBE8</color>
+    <color name="zaptune_icon_tint">#34384E</color>
+    <color name="zaptune_active_tab_bg">#141522</color>
+    <color name="zaptune_active_tab_text">#FFFFFF</color>
+    <color name="zaptune_sheet_bg">#FFFFFF</color>
+    <color name="zaptune_sheet_row">#F2F4FA</color>
+    <color name="zaptune_sheet_row_selected">#FFF1E8</color>
+    <color name="zaptune_sheet_handle">#CFD3E2</color>
+    <color name="zaptune_art_start">#E6E9F4</color>
+    <color name="zaptune_art_end">#D8DCEB</color>
+    <color name="zaptune_yt_bar">#FFFFFF</color>
+    <color name="zaptune_link_card_bg">#F7FFFFFF</color>
 </resources>

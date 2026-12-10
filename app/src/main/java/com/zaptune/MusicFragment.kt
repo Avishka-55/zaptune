@@ -39,6 +39,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -238,6 +239,14 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     private var currentTheme: AlbumColorExtractor.ThemeColors = AlbumColorExtractor.DEFAULT
     private var themeAnimator: ValueAnimator? = null
+    private var nowPlayingBackdropDrawable: ZapChromeDrawables.DynamicPlayerBackdropDrawable? = null
+    private var lyricsBackdropDrawable: ZapChromeDrawables.DynamicPlayerBackdropDrawable? = null
+    private var dynamicAccentColor: Int = 0
+    private var dynamicSecondaryColor: Int = 0
+
+    private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
+        applyDynamicChrome(palette)
+    }
 
     private var service: PlayerService? = null
     private var bound = false
@@ -318,6 +327,13 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         btnFolderBack = findViewById(R.id.btnFolderBack)
         folderHeaderName = findViewById(R.id.folderHeaderName)
         recycler = findViewById(R.id.playerRecycler)
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING && ::searchInput.isInitialized && searchInput.hasFocus()) {
+                    dismissKeyboard()
+                }
+            }
+        })
         fastScroller = findViewById(R.id.playerFastScroller)
         emptyBox = findViewById(R.id.playerEmptyBox)
         emptyView = findViewById(R.id.playerEmpty)
@@ -393,6 +409,16 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         // Hardware-rounded clipping for mini-player album art thumb (API 21+)
         miniArtBox.outlineProvider = ViewOutlineProvider.BACKGROUND
         miniArtBox.clipToOutline = true
+        nowPlayingBackdropDrawable = ZapChromeDrawables.DynamicPlayerBackdropDrawable(
+            AlbumColorExtractor.DEFAULT.backdrop,
+            AlbumColorExtractor.DEFAULT.secondaryBackdrop
+        )
+        lyricsBackdropDrawable = ZapChromeDrawables.DynamicPlayerBackdropDrawable(
+            AlbumColorExtractor.DEFAULT.lyricsBackdrop,
+            AlbumColorExtractor.DEFAULT.secondaryBackdrop
+        )
+        nowPlayingSheet.background = nowPlayingBackdropDrawable
+        lyricsSheet.background = lyricsBackdropDrawable
         applyAlbumTheme(AlbumColorExtractor.DEFAULT, animate = false)
 
 
@@ -457,10 +483,22 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         })
 
         // Mini-player interactions
-        miniPlayerRow.setOnClickListener { openNowPlayingSheet() }
-        miniPlayPause.setOnClickListener { handlePlayPause() }
-        miniNext.setOnClickListener { handleNext() }
-        miniBtnOpenYoutube.setOnClickListener { openCurrentYouTubeVideo() }
+        miniPlayerRow.setOnClickListener {
+            dismissKeyboard()
+            openNowPlayingSheet()
+        }
+        miniPlayPause.setOnClickListener {
+            dismissKeyboard()
+            handlePlayPause()
+        }
+        miniNext.setOnClickListener {
+            dismissKeyboard()
+            handleNext()
+        }
+        miniBtnOpenYoutube.setOnClickListener {
+            dismissKeyboard()
+            openCurrentYouTubeVideo()
+        }
 
         // Full-Screen Now Playing interactions
         findViewById<View>(R.id.npCollapse).setOnClickListener { closeNowPlayingSheet() }
@@ -690,27 +728,40 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private fun handleIncomingAudioIntent(incoming: Intent) {
         val uri = incoming.data ?: return
         val localFile = resolveAudioUriToFile(uri)
-        if (localFile != null && localFile.isFile && localFile.canRead()) {
+        if (localFile != null) {
             val parent = localFile.parentFile
-            val siblings = parent?.listFiles()
-                ?.filter { it.isFile && isSupportedAudioFile(it.name) }
-                ?.sortedBy { it.name.lowercase() }
-                ?.takeIf { it.isNotEmpty() }
-                ?: listOf(localFile)
-            val startIdx = siblings.indexOfFirst { it.absolutePath == localFile.absolutePath }
-                .coerceAtLeast(0)
+            val fsSiblings = if (localFile.canRead()) {
+                parent?.listFiles()
+                    ?.filter { it.isFile && isSupportedAudioFile(it.name) }
+                    ?.sortedBy { it.name.lowercase() }
+                    .orEmpty()
+            } else {
+                emptyList()
+            }
             val folderName = parent?.name ?: "Audio"
-            YouTubePlaybackService.stopAndClear(requireContext())
-            startService(
-                Intent(requireContext(), PlayerService::class.java).apply {
-                    action = PlayerService.ACTION_PLAY
-                    putStringArrayListExtra(
-                        PlayerService.EXTRA_PATHS,
-                        ArrayList(siblings.map { it.absolutePath })
-                    )
-                    putExtra(PlayerService.EXTRA_INDEX, startIdx)
-                    putExtra(PlayerService.EXTRA_FOLDER_LABEL, folderName)
+            // On Android 10-16 scoped storage, File.listFiles() often returns empty/1 item;
+            // fall back to MediaStore sibling scan so Up Next always gets the full folder!
+            val resolvedPairs: List<Pair<String, String>> = if (fsSiblings.size > 1) {
+                fsSiblings.map { it.absolutePath to "" }
+            } else {
+                val msSiblings = queryMediaStoreFolderSiblings(parent?.absolutePath)
+                if (msSiblings.any { it.first == localFile.absolutePath } && msSiblings.size > 1) {
+                    msSiblings
+                } else if (fsSiblings.isNotEmpty()) {
+                    fsSiblings.map { it.absolutePath to "" }
+                } else {
+                    listOf(localFile.absolutePath to uri.toString())
                 }
+            }
+            val startIdx = resolvedPairs.indexOfFirst { it.first == localFile.absolutePath }
+                .coerceAtLeast(0)
+            YouTubePlaybackService.stopAndClear(requireContext())
+            PlayerService.startPlayQueue(
+                context = requireContext(),
+                paths = resolvedPairs.map { it.first },
+                uris = resolvedPairs.map { it.second },
+                startIndex = startIdx,
+                folderLabel = folderName
             )
         } else {
             val displayName = queryUriDisplayName(uri)
@@ -742,9 +793,8 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 )?.use { cursor ->
                     if (cursor.moveToFirst()) {
                         val path = cursor.getString(0)
-                        if (!path.isNullOrBlank()) {
-                            val f = File(path)
-                            if (f.isFile && f.canRead()) return f
+                        if (!path.isNullOrBlank() && path.startsWith("/")) {
+                            return File(path)
                         }
                     }
                 }
@@ -773,6 +823,9 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         super.onResume()
         if ((activity as? MainActivity)?.isMusicTabActive() == true) {
             tabActive = true
+            if (isNowPlayingOpen || isLyricsOpen || (::searchInput.isInitialized && !searchInput.hasFocus())) {
+                dismissKeyboard()
+            }
             startActiveMonitoring()
         }
     }
@@ -789,6 +842,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     override fun onTabSelected() {
         tabActive = true
+        dismissKeyboard()
         if (isResumed) {
             startActiveMonitoring()
         }
@@ -797,7 +851,19 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     override fun onTabUnselected() {
         tabActive = false
+        dismissKeyboard()
         stopActiveMonitoring()
+    }
+
+    private fun dismissKeyboard() {
+        val root = view ?: return
+        if (::searchInput.isInitialized && searchInput.hasFocus()) {
+            searchInput.clearFocus()
+        }
+        root.requestFocus()
+        (activity as? MainActivity)?.hideKeyboardAndClearFocus()
+        val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(root.windowToken, 0)
     }
 
     private fun startActiveMonitoring() {
@@ -1159,7 +1225,71 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             lastArtKey = null
             clearArtwork()
             applyAlbumTheme(AlbumColorExtractor.DEFAULT, animate = true)
+            ZapThemeManager.notifyPlaybackIdle()
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ZapThemeManager.addPaletteListener(paletteListener)
+    }
+
+    override fun onStop() {
+        ZapThemeManager.removePaletteListener(paletteListener)
+        super.onStop()
+    }
+
+    private fun applyDynamicChrome(palette: ZapThemeManager.DynamicPalette) {
+        val ctx = context ?: return
+        val light = ZapThemeManager.isLightMode(ctx)
+        val accent = palette.accent(light)
+        val secondary = palette.secondaryAccent(light)
+        dynamicAccentColor = accent
+        dynamicSecondaryColor = secondary
+        val density = resources.displayMetrics.density
+
+        if (::miniProgress.isInitialized) {
+            miniProgress.progressTintList = ColorStateList.valueOf(accent)
+        }
+        if (::miniPlayPause.isInitialized) {
+            miniPlayPause.background = ZapThemeManager.makeAccentPillDrawable(
+                density = density,
+                accent = accent,
+                secondary = secondary,
+                cornerRadiusDp = 20f
+            )
+        }
+        if (::miniArtFallback.isInitialized) {
+            miniArtFallback.setTextColor(accent)
+        }
+        if (::tabAll.isInitialized && ::tabFolders.isInitialized && ::tabPlaylists.isInitialized) {
+            styleMusicLibraryTabs()
+        }
+    }
+
+    private fun styleMusicLibraryTabs() {
+        val ctx = context ?: return
+        val density = resources.displayMetrics.density
+        val accent = if (dynamicAccentColor != 0) dynamicAccentColor else ZapThemeManager.activeAccent(ctx)
+        val secondary = if (dynamicSecondaryColor != 0) dynamicSecondaryColor else ZapThemeManager.activeSecondaryAccent(ctx)
+        val subColor = ContextCompat.getColor(ctx, R.color.zaptune_subtext)
+
+        val foldersSelected = viewMode == ViewMode.FOLDERS || viewMode == ViewMode.FOLDER_SONGS
+        val playlistsSelected = viewMode == ViewMode.PLAYLISTS || viewMode == ViewMode.PLAYLIST_SONGS
+        val allSelected = viewMode == ViewMode.ALL_MUSIC
+
+        fun styleTab(tab: TextView, selected: Boolean) {
+            if (selected) {
+                tab.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 18f)
+                tab.setTextColor(Color.WHITE)
+            } else {
+                tab.setBackgroundResource(R.drawable.yt_chip_bg)
+                tab.setTextColor(subColor)
+            }
+        }
+        styleTab(tabFolders, foldersSelected)
+        styleTab(tabPlaylists, playlistsSelected)
+        styleTab(tabAll, allSelected)
     }
 
     // ---- Dynamic Album-Art Color Theme ----
@@ -1167,19 +1297,27 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private fun applyBitmapTheme(bitmap: Bitmap?) {
         val extracted = AlbumColorExtractor.extract(bitmap)
         applyAlbumTheme(extracted, animate = true)
+        val title = if (::miniTitle.isInitialized) miniTitle.text?.toString() else null
+        ZapThemeManager.notifyExtractedFromPlayer(
+            colors = extracted,
+            trackTitle = title,
+            sourceKey = lastArtKey ?: "player_art"
+        )
     }
 
     private fun applyAlbumTheme(theme: AlbumColorExtractor.ThemeColors, animate: Boolean) {
         themeAnimator?.cancel()
         val startBg = currentTheme.backdrop
         val endBg = theme.backdrop
+        val startSec = currentTheme.secondaryBackdrop
+        val endSec = theme.secondaryBackdrop
         val startLyrics = currentTheme.lyricsBackdrop
         val endLyrics = theme.lyricsBackdrop
         currentTheme = theme
         npWave.setWaveColor(theme.waveAccent)
 
-        if (!animate || startBg == endBg) {
-            setBackdropColorImmediate(endBg, endLyrics)
+        if (!animate || (startBg == endBg && startSec == endSec)) {
+            setBackdropColorImmediate(endBg, endSec, endLyrics)
             return
         }
         val eval = ArgbEvaluator()
@@ -1188,20 +1326,23 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             addUpdateListener { anim ->
                 val f = anim.animatedValue as Float
                 val cBg = eval.evaluate(f, startBg, endBg) as Int
+                val cSec = eval.evaluate(f, startSec, endSec) as Int
                 val cLyr = eval.evaluate(f, startLyrics, endLyrics) as Int
-                setBackdropColorImmediate(cBg, cLyr)
+                setBackdropColorImmediate(cBg, cSec, cLyr)
             }
             start()
         }
     }
 
-    private fun setBackdropColorImmediate(backdropColor: Int, lyricsBackdropColor: Int) {
-        nowPlayingSheet.setBackgroundColor(backdropColor)
+    private fun setBackdropColorImmediate(backdropColor: Int, secondaryColor: Int, lyricsBackdropColor: Int) {
+        nowPlayingBackdropDrawable?.setColors(backdropColor, secondaryColor)
+            ?: nowPlayingSheet.setBackgroundColor(backdropColor)
         npArtFade.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(Color.TRANSPARENT, Color.argb(145, Color.red(backdropColor), Color.green(backdropColor), Color.blue(backdropColor)), backdropColor)
         )
-        lyricsSheet.setBackgroundColor(lyricsBackdropColor)
+        lyricsBackdropDrawable?.setColors(lyricsBackdropColor, secondaryColor)
+            ?: lyricsSheet.setBackgroundColor(lyricsBackdropColor)
     }
 
     private fun clearArtwork() {
@@ -1406,7 +1547,76 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         updatePlayerUi()
     }
 
+    private fun queryMediaStoreFolderSiblings(parentDirPath: String?): List<Pair<String, String>> {
+        if (parentDirPath.isNullOrBlank()) return emptyList()
+        val prefix = if (parentDirPath.endsWith("/")) parentDirPath else "$parentDirPath/"
+        val results = mutableListOf<Pair<String, String>>()
+        try {
+            @Suppress("DEPRECATION")
+            val projection = arrayOf(
+                MediaStore.Audio.Media._ID,
+                MediaStore.Audio.Media.DATA,
+                MediaStore.Audio.Media.DISPLAY_NAME
+            )
+            @Suppress("DEPRECATION")
+            val selection = "${MediaStore.Audio.Media.DATA} LIKE ?"
+            val args = arrayOf("$prefix%")
+            contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                args,
+                "${MediaStore.Audio.Media.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(MediaStore.Audio.Media._ID)
+                val dataCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
+                val nameCol = cursor.getColumnIndex(MediaStore.Audio.Media.DISPLAY_NAME)
+                while (cursor.moveToNext()) {
+                    val path = if (dataCol >= 0) cursor.getString(dataCol) else null
+                    if (path.isNullOrBlank()) continue
+                    // Only direct children in the same folder (skip nested subfolders)
+                    val rel = path.removePrefix(prefix)
+                    if (rel.contains('/')) continue
+                    val name = (if (nameCol >= 0) cursor.getString(nameCol) else null) ?: File(path).name
+                    if (!isSupportedAudioFile(name)) continue
+                    val uriStr = if (idCol >= 0) {
+                        ContentUris.withAppendedId(
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                            cursor.getLong(idCol)
+                        ).toString()
+                    } else {
+                        ""
+                    }
+                    results.add(path to uriStr)
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return results
+    }
+
     private fun resumeLastPlayed(last: PlayerService.LastPlayed) {
+        val ctx = requireContext()
+        // 1. Prefer the exact full persisted queue saved by PlayerService (works immediately
+        //    even after closing/reopening the app before library scan finishes, and preserves
+        //    custom playlists & large folders without ever collapsing to 1 song!).
+        val savedQueue = PlayerService.getSavedQueue(ctx)
+        if (savedQueue != null && savedQueue.paths.size > 1) {
+            val savedIdx = savedQueue.paths.indexOfFirst { it == last.file.absolutePath }
+                .takeIf { it >= 0 } ?: savedQueue.index.coerceIn(0, savedQueue.paths.lastIndex)
+            YouTubePlaybackService.stopAndClear(ctx)
+            PlayerService.startPlayQueue(
+                context = ctx,
+                paths = savedQueue.paths,
+                uris = savedQueue.uris,
+                startIndex = savedIdx,
+                folderLabel = savedQueue.folderLabel.ifBlank { last.folderLabel.ifBlank { "All Music" } },
+                seekMs = last.positionMs
+            )
+            return
+        }
+
+        // 2. Fallback to scanned in-memory library (All Music, matching folder, or custom playlist)
         val visibleFolders = allFolders.filter { isFolderVisible(it) }
         val matchingFolder = visibleFolders.firstOrNull { f ->
             f.tracks.any { it.file.absolutePath == last.file.absolutePath }
@@ -1419,27 +1629,35 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             else -> emptyList()
         }
         val idx = scopeTracks.indexOfFirst { it.file.absolutePath == last.file.absolutePath }
-        val paths = if (idx >= 0) {
-            ArrayList(scopeTracks.map { it.file.absolutePath })
+        val paths: List<String>
+        val uris: List<String>
+        val startIdx: Int
+        if (idx >= 0 && scopeTracks.size > 1) {
+            paths = scopeTracks.map { it.file.absolutePath }
+            uris = scopeTracks.map { it.contentUri?.toString() ?: "" }
+            startIdx = idx
         } else {
-            arrayListOf(last.file.absolutePath)
-        }
-        val uris = if (idx >= 0) {
-            ArrayList(scopeTracks.map { it.contentUri?.toString() ?: "" })
-        } else {
-            arrayListOf("")
-        }
-        val startIdx = if (idx >= 0) idx else 0
-        YouTubePlaybackService.stopAndClear(requireContext())
-        startService(
-            Intent(requireContext(), PlayerService::class.java).apply {
-                action = PlayerService.ACTION_PLAY
-                putStringArrayListExtra(PlayerService.EXTRA_PATHS, paths)
-                putStringArrayListExtra(PlayerService.EXTRA_URIS, uris)
-                putExtra(PlayerService.EXTRA_INDEX, startIdx)
-                putExtra(PlayerService.EXTRA_FOLDER_LABEL, last.folderLabel.ifBlank { "All Music" })
-                putExtra(PlayerService.EXTRA_SEEK_MS, last.positionMs)
+            // 3. If library hasn't finished scanning yet, pull sibling tracks directly from MediaStore
+            val msSiblings = queryMediaStoreFolderSiblings(last.file.parentFile?.absolutePath)
+            val msIdx = msSiblings.indexOfFirst { it.first == last.file.absolutePath }
+            if (msIdx >= 0 && msSiblings.size > 1) {
+                paths = msSiblings.map { it.first }
+                uris = msSiblings.map { it.second }
+                startIdx = msIdx
+            } else {
+                paths = listOf(last.file.absolutePath)
+                uris = listOf("")
+                startIdx = 0
             }
+        }
+        YouTubePlaybackService.stopAndClear(ctx)
+        PlayerService.startPlayQueue(
+            context = ctx,
+            paths = paths,
+            uris = uris,
+            startIndex = startIdx,
+            folderLabel = last.folderLabel.ifBlank { "All Music" },
+            seekMs = last.positionMs
         )
     }
 
@@ -1558,9 +1776,11 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             return
         }
         if (isNowPlayingOpen) return
+        dismissKeyboard()
         isNowPlayingOpen = true
         (activity as? MainActivity)?.setBottomNavVisible(false)
         nowPlayingSheet.visibility = View.VISIBLE
+        nowPlayingSheet.requestFocus()
         if (animate) {
             nowPlayingSheet.translationY = resources.displayMetrics.heightPixels.toFloat() * 0.25f
             nowPlayingSheet.alpha = 0f
@@ -1578,6 +1798,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     private fun closeNowPlayingSheet() {
         if (!isNowPlayingOpen) return
+        dismissKeyboard()
         isNowPlayingOpen = false
         npWave.setPlaying(false)
         nowPlayingSheet.animate()
@@ -2753,16 +2974,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         val visibleFolders = allFolders.filter { isFolderVisible(it) }
         val q = searchQuery.lowercase()
 
-        val foldersSelected = viewMode == ViewMode.FOLDERS || viewMode == ViewMode.FOLDER_SONGS
-        val playlistsSelected = viewMode == ViewMode.PLAYLISTS || viewMode == ViewMode.PLAYLIST_SONGS
-        val allSelected = viewMode == ViewMode.ALL_MUSIC
-
-        tabFolders.setBackgroundResource(if (foldersSelected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-        tabFolders.setTextColor(ContextCompat.getColor(requireContext(), if (foldersSelected) R.color.zaptune_text else R.color.zaptune_subtext))
-        tabPlaylists.setBackgroundResource(if (playlistsSelected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-        tabPlaylists.setTextColor(ContextCompat.getColor(requireContext(), if (playlistsSelected) R.color.zaptune_text else R.color.zaptune_subtext))
-        tabAll.setBackgroundResource(if (allSelected) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-        tabAll.setTextColor(ContextCompat.getColor(requireContext(), if (allSelected) R.color.zaptune_text else R.color.zaptune_subtext))
+        styleMusicLibraryTabs()
 
         when (viewMode) {
             ViewMode.FOLDERS -> {
@@ -2902,20 +3114,12 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private fun playFolderTracks(tracks: List<AudioTrack>, startIndex: Int, folderLabel: String) {
         if (tracks.isEmpty()) return
         YouTubePlaybackService.stopAndClear(requireContext())
-        startService(
-            Intent(requireContext(), PlayerService::class.java).apply {
-                action = PlayerService.ACTION_PLAY
-                putStringArrayListExtra(
-                    PlayerService.EXTRA_PATHS,
-                    ArrayList(tracks.map { it.file.absolutePath })
-                )
-                putStringArrayListExtra(
-                    PlayerService.EXTRA_URIS,
-                    ArrayList(tracks.map { it.contentUri?.toString() ?: "" })
-                )
-                putExtra(PlayerService.EXTRA_INDEX, startIndex)
-                putExtra(PlayerService.EXTRA_FOLDER_LABEL, folderLabel)
-            }
+        PlayerService.startPlayQueue(
+            context = requireContext(),
+            paths = tracks.map { it.file.absolutePath },
+            uris = tracks.map { it.contentUri?.toString() ?: "" },
+            startIndex = startIndex,
+            folderLabel = folderLabel
         )
     }
 

@@ -8,7 +8,7 @@
          opens, windowBackground was the killer and the look stays
          (the gradient header carries the design anyway). -->
     <style name="Theme.ZapTune" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:statusBarColor">@color/zaptune_nav</item>
+        <item name="android:statusBarColor">@color/zaptune_status_bar</item>
         <item name="android:navigationBarColor">@color/zaptune_nav</item>
         <item name="colorAccent">@color/zaptune_orange</item>
     </style>

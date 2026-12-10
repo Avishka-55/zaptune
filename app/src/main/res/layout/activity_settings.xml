@@ -99,7 +99,7 @@
                     android:paddingStart="12dp"
                     android:paddingEnd="12dp"
                     android:text="Sign in"
-                    android:textColor="@color/zaptune_text"
+                    android:textColor="#FFFFFF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
@@ -116,6 +116,150 @@
                     android:textColor="@color/zaptune_subtext"
                     android:textSize="12sp"
                     android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- APPEARANCE -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:layout_marginTop="14dp"
+                android:layout_marginBottom="6dp"
+                android:letterSpacing="0.08"
+                android:text="APPEARANCE"
+                android:textColor="@color/zaptune_subtext"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/card_bg"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingTop="11dp"
+                    android:paddingBottom="11dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="App theme"
+                            android:textColor="@color/zaptune_text"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/settingsThemeStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Dark"
+                            android:textColor="@color/zaptune_subtext"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="9dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/chipThemeDark"
+                            android:layout_width="0dp"
+                            android:layout_height="32dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/yt_chip_selected"
+                            android:gravity="center"
+                            android:text="Dark"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/chipThemeLight"
+                            android:layout_width="0dp"
+                            android:layout_height="32dp"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/yt_chip_bg"
+                            android:gravity="center"
+                            android:text="Daylight"
+                            android:textColor="@color/zaptune_subtext"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/chipThemeAuto"
+                            android:layout_width="0dp"
+                            android:layout_height="32dp"
+                            android:layout_weight="1"
+                            android:background="@drawable/yt_chip_bg"
+                            android:gravity="center"
+                            android:text="Auto"
+                            android:textColor="@color/zaptune_subtext"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/zaptune_divider" />
+
+                <LinearLayout
+                    android:id="@+id/rowDynamicSync"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingTop="11dp"
+                    android:paddingBottom="11dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Dynamic album color sync"
+                            android:textColor="@color/zaptune_text"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/settingsDynamicSyncStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="1dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:text="Matches UI accent to the playing song"
+                            android:textColor="@color/zaptune_subtext"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/settingsDynamicSync"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- PLAYBACK -->
@@ -180,7 +324,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="#16FFFFFF" />
+                    android:background="@color/zaptune_divider" />
 
                 <LinearLayout
                     android:id="@+id/rowSponsorBlock"
@@ -223,7 +367,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="#16FFFFFF" />
+                    android:background="@color/zaptune_divider" />
 
                 <LinearLayout
                     android:id="@+id/rowAudioPrebuffer"
@@ -400,7 +544,7 @@
                     android:layout_height="1dp"
                     android:layout_marginTop="12dp"
                     android:layout_marginBottom="10dp"
-                    android:background="#16FFFFFF" />
+                    android:background="@color/zaptune_divider" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -534,7 +678,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="#16FFFFFF" />
+                    android:background="@color/zaptune_divider" />
 
                 <!-- yt-dlp Engine Row (opens sleek bottom sheet) -->
                 <LinearLayout
@@ -583,7 +727,7 @@
                     android:id="@+id/dividerBatteryOpt"
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="#16FFFFFF" />
+                    android:background="@color/zaptune_divider" />
 
                 <!-- Background Battery Unrestricted Row -->
                 <LinearLayout
@@ -706,7 +850,7 @@
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
-                    android:background="#16FFFFFF" />
+                    android:background="@color/zaptune_divider" />
 
                 <LinearLayout
                     android:id="@+id/rowUpdateNotify"
