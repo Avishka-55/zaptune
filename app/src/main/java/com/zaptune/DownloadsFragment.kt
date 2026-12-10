@@ -212,6 +212,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                 PreparedHistoryRow(entry, friendlyTitle, isAudio, sizeStr, statusText)
             }
             activity?.runOnUiThread {
+                val uiCtx = context ?: return@runOnUiThread
                 if (!isAdded || !::queueContainer.isInitialized) return@runOnUiThread
                 prepared.forEach { item ->
                     val entry = item.entry
@@ -230,8 +231,8 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                         addToTop = false
                     )
                     rowStatus[entry.url]?.setTextColor(
-                        if (entry.status == "Done") ContextCompat.getColor(ctx, R.color.zaptune_active)
-                        else ContextCompat.getColor(ctx, R.color.zaptune_danger)
+                        if (entry.status == "Done") ContextCompat.getColor(uiCtx, R.color.zaptune_active)
+                        else ContextCompat.getColor(uiCtx, R.color.zaptune_danger)
                     )
                     if (entry.status == "Failed") {
                         rowRetry[entry.url]?.visibility = View.VISIBLE
