@@ -491,6 +491,24 @@
         android:visibility="gone" />
 
         </LinearLayout>
+
+        <!-- Floating "New videos" pill (appears when a stale background Home refresh finishes) -->
+        <TextView
+            android:id="@+id/ytNewVideosPill"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_gravity="top|center_horizontal"
+            android:clickable="true"
+            android:elevation="8dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:text="↑ New videos"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </FrameLayout>
 
     <!-- In-app Mini-Player Bar (works on Android 5 through Android 16) -->

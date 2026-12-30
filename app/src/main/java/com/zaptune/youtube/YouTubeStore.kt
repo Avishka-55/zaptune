@@ -56,7 +56,8 @@ object YouTubeStore {
     data class CachedHomeFeed(
         val items: List<YtItem>,
         val chips: List<YouTubeInnerTube.FeedChip>,
-        val savedAtMs: Long
+        val savedAtMs: Long,
+        val continuationToken: String? = null
     )
 
     // ---- Preferences ----
@@ -260,13 +261,17 @@ object YouTubeStore {
         context: Context,
         accountKey: String,
         items: List<YtItem>,
-        chips: List<YouTubeInnerTube.FeedChip>
+        chips: List<YouTubeInnerTube.FeedChip>,
+        continuationToken: String? = null
     ) {
         if (items.isEmpty()) return
         try {
             val root = JSONObject().apply {
                 put("account", accountKey)
                 put("ts", System.currentTimeMillis())
+                if (!continuationToken.isNullOrBlank()) {
+                    put("continuation", continuationToken)
+                }
                 val itemsArr = JSONArray()
                 items.take(60).forEach { itemsArr.put(itemToJson(it)) }
                 put("items", itemsArr)
@@ -317,7 +322,8 @@ object YouTubeStore {
             CachedHomeFeed(
                 items = items,
                 chips = chips,
-                savedAtMs = root.optLong("ts", 0L)
+                savedAtMs = root.optLong("ts", 0L),
+                continuationToken = root.optString("continuation").takeIf { it.isNotBlank() }
             )
         } catch (_: Exception) {
             null

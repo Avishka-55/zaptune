@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.MotionEvent
@@ -78,6 +79,7 @@ class YouTubeActivity : AppCompatActivity() {
     private lateinit var topicRow: HorizontalScrollView
     private lateinit var topicContainer: LinearLayout
     private lateinit var syncProgress: ProgressBar
+    private lateinit var newVideosPill: TextView
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var skeletonList: LinearLayout
     private lateinit var playlistBanner: LinearLayout
@@ -117,7 +119,20 @@ class YouTubeActivity : AppCompatActivity() {
     private var pagingMode = PagingMode.NONE
     private var currentQuery: String? = null
     private var openPlaylist: PlaylistDetails? = null
+    private data class PendingHomeFeed(
+        val items: List<YtItem>,
+        val continuationToken: String?,
+        val chips: List<YouTubeInnerTube.FeedChip>,
+        val accountKey: String,
+        val savedAtMs: Long
+    )
+
     private var lastExploreItems: MutableList<YtItem> = mutableListOf()
+    private var pendingHomeFeed: PendingHomeFeed? = null
+    private var lastLoadedFeedIsHome: Boolean = false
+    private var lastFeedTouchAtMs: Long = 0L
+    private var recyclerScrollState: Int = RecyclerView.SCROLL_STATE_IDLE
+    private var showPillRunnable: Runnable? = null
     private var exploreContinuation: String? = null
     private var isLoadingMoreExplore = false
     private var homeTopicChips: List<YouTubeInnerTube.FeedChip> = emptyList()
@@ -185,6 +200,11 @@ class YouTubeActivity : AppCompatActivity() {
         topicRow = findViewById(R.id.ytTopicRow)
         topicContainer = findViewById(R.id.ytTopicContainer)
         syncProgress = findViewById(R.id.ytSyncProgress)
+        newVideosPill = findViewById(R.id.ytNewVideosPill)
+        updateNewVideosPillStyle()
+        newVideosPill.setOnClickListener {
+            applyPendingHomeFeed()
+        }
         swipeRefresh = findViewById(R.id.ytSwipeRefresh)
         skeletonList = findViewById(R.id.ytSkeletonList)
         playlistBanner = findViewById(R.id.ytPlaylistBanner)
@@ -273,7 +293,11 @@ class YouTubeActivity : AppCompatActivity() {
                 showCollapsibleHeader(animate = true)
                 if (tab == Tab.EXPLORE && currentTab == Tab.EXPLORE && openPlaylist == null) {
                     recycler.smoothScrollToPosition(0)
-                    refreshCurrentExploreFeed()
+                    if (pendingHomeFeed != null && lastLoadedFeedIsHome && currentQuery.isNullOrBlank()) {
+                        applyPendingHomeFeed()
+                    } else {
+                        refreshCurrentExploreFeed()
+                    }
                 } else {
                     selectTab(tab)
                 }
@@ -391,6 +415,12 @@ class YouTubeActivity : AppCompatActivity() {
         recycler.layoutManager = layoutManager
         recycler.adapter = adapter
         setupCollapsibleHeader(layoutManager)
+        recycler.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+            override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                lastFeedTouchAtMs = SystemClock.elapsedRealtime()
+                return false
+            }
+        })
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
                 updateCollapsibleHeaderOnScroll(rv, dy)
@@ -411,8 +441,12 @@ class YouTubeActivity : AppCompatActivity() {
             }
 
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                recyclerScrollState = newState
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) {
                     snapCollapsibleHeader(rv)
+                    if (pendingHomeFeed != null && canShowNewVideosPillNow()) {
+                        scheduleShowNewVideosPill()
+                    }
                 }
             }
         })
@@ -507,12 +541,16 @@ class YouTubeActivity : AppCompatActivity() {
         }
         WebViewCookieSync.invalidateSessionCache()
         refreshAccountButton()
+        updateNewVideosPillStyle()
         val fp = currentAccountFingerprint()
         if (lastAccountFingerprint != null && fp != lastAccountFingerprint) {
             lastAccountFingerprint = fp
             signedInFeedMode = SignedInFeedMode.NONE
             homeTopicChips = emptyList()
             selectedTopicLabel = null
+            lastExploreItems.clear()
+            lastLoadedFeedIsHome = false
+            hideNewVideosPill(clearPending = true)
             updateForYouTabLabel()
             updateFilterChipStyles()
             updateTopicChipsVisibility()
@@ -598,6 +636,8 @@ class YouTubeActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         suggestRunnable?.let { mainHandler.removeCallbacks(it) }
+        showPillRunnable?.let { mainHandler.removeCallbacks(it) }
+        showPillRunnable = null
         skeletonPulseAnim?.cancel()
         skeletonPulseAnim = null
         io.shutdownNow()
@@ -668,13 +708,25 @@ class YouTubeActivity : AppCompatActivity() {
             Tab.EXPLORE -> {
                 if (lastExploreItems.isNotEmpty()) {
                     showItems(lastExploreItems, "No videos found")
+                    if (pendingHomeFeed != null && canShowNewVideosPillNow()) {
+                        scheduleShowNewVideosPill()
+                    }
                 } else {
                     loadExplore(currentFilter == YouTubeInnerTube.SearchFilter.MUSIC)
                 }
             }
-            Tab.BOOKMARKS -> renderMe()
-            Tab.HISTORY -> renderHistory()
-            Tab.QUEUE -> renderQueue(YouTubePlaybackService.currentState)
+            Tab.BOOKMARKS -> {
+                hideNewVideosPill(clearPending = false)
+                renderMe()
+            }
+            Tab.HISTORY -> {
+                hideNewVideosPill(clearPending = false)
+                renderHistory()
+            }
+            Tab.QUEUE -> {
+                hideNewVideosPill(clearPending = false)
+                renderQueue(YouTubePlaybackService.currentState)
+            }
         }
     }
 
@@ -760,6 +812,7 @@ class YouTubeActivity : AppCompatActivity() {
                 if (collapsibleHeader.translationY < minT) {
                     collapsibleHeader.translationY = minT
                 }
+                syncNewVideosPillPosition()
             }
         }
         collapsibleHeader.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
@@ -804,6 +857,7 @@ class YouTubeActivity : AppCompatActivity() {
         val nextY = (collapsibleHeader.translationY - dy).coerceIn(-h, 0f)
         if (nextY != collapsibleHeader.translationY) {
             collapsibleHeader.translationY = nextY
+            syncNewVideosPillPosition()
         }
     }
 
@@ -822,21 +876,29 @@ class YouTubeActivity : AppCompatActivity() {
             .translationY(target)
             .setDuration(160L)
             .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .setUpdateListener { syncNewVideosPillPosition() }
+            .withEndAction { syncNewVideosPillPosition() }
             .start()
     }
 
     private fun showCollapsibleHeader(animate: Boolean = true) {
         if (!::collapsibleHeader.isInitialized) return
         collapsibleHeader.animate().cancel()
-        if (collapsibleHeader.translationY == 0f) return
+        if (collapsibleHeader.translationY == 0f) {
+            syncNewVideosPillPosition()
+            return
+        }
         if (animate) {
             collapsibleHeader.animate()
                 .translationY(0f)
                 .setDuration(180L)
                 .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .setUpdateListener { syncNewVideosPillPosition() }
+                .withEndAction { syncNewVideosPillPosition() }
                 .start()
         } else {
             collapsibleHeader.translationY = 0f
+            syncNewVideosPillPosition()
         }
     }
 
@@ -1340,11 +1402,15 @@ class YouTubeActivity : AppCompatActivity() {
             suggestionsBox.addView(row)
         }
         suggestionsBox.visibility = View.VISIBLE
+        hideNewVideosPill(clearPending = false)
     }
 
     private fun hideSuggestions() {
         suggestRunnable?.let { mainHandler.removeCallbacks(it) }
         suggestionsBox.visibility = View.GONE
+        if (pendingHomeFeed != null && canShowNewVideosPillNow()) {
+            scheduleShowNewVideosPill()
+        }
     }
 
     private fun updateRecentChipsVisibility(focused: Boolean) {
@@ -1407,6 +1473,8 @@ class YouTubeActivity : AppCompatActivity() {
         val gen = ++requestGen
         openPlaylist = null
         signedInFeedMode = SignedInFeedMode.NONE
+        lastLoadedFeedIsHome = false
+        hideNewVideosPill(clearPending = true)
         pagingMode = PagingMode.SEARCH
         exploreContinuation = null
         isLoadingMoreExplore = false
@@ -1439,6 +1507,8 @@ class YouTubeActivity : AppCompatActivity() {
         if (currentFilter == YouTubeInnerTube.SearchFilter.PLAYLISTS) {
             val gen = ++requestGen
             pagingMode = PagingMode.NONE
+            lastLoadedFeedIsHome = false
+            hideNewVideosPill(clearPending = true)
             exploreContinuation = null
             isLoadingMoreExplore = false
             syncProgress.visibility = View.GONE
@@ -1473,8 +1543,18 @@ class YouTubeActivity : AppCompatActivity() {
             isSignedInToYouTube() -> PagingMode.HOME
             else -> PagingMode.NONE
         }
-        exploreContinuation = null
-        isLoadingMoreExplore = false
+        val keepVisibleHomeStable = !musicMode &&
+            !forceNetworkRefresh &&
+            lastExploreItems.isNotEmpty() &&
+            lastLoadedFeedIsHome
+        if (!keepVisibleHomeStable) {
+            exploreContinuation = null
+            isLoadingMoreExplore = false
+            hideNewVideosPill(clearPending = true)
+        }
+        if (musicMode) {
+            lastLoadedFeedIsHome = false
+        }
         updateForYouTabLabel()
         updateFilterChipStyles()
         syncCardStyleForCurrentView()
@@ -1484,6 +1564,9 @@ class YouTubeActivity : AppCompatActivity() {
         if (forceNetworkRefresh && lastExploreItems.isNotEmpty()) {
             syncProgress.visibility = View.GONE
             swipeRefresh.isRefreshing = true
+            setLoading(false)
+        } else if (keepVisibleHomeStable) {
+            syncProgress.visibility = View.VISIBLE
             setLoading(false)
         } else if (lastExploreItems.isNotEmpty() && !musicMode) {
             syncProgress.visibility = View.VISIBLE
@@ -1504,15 +1587,21 @@ class YouTubeActivity : AppCompatActivity() {
         val previousContinuation = if (forceNetworkRefresh) exploreContinuation else null
 
         io.execute {
-            // Load disk-cached Home feed off the main thread so Activity opens with 0ms disk I/O stall
+            // Load disk-cached Home feed off the main thread so Activity opens with 0ms disk I/O stall.
+            // Option 2 (TTL): if cache is fresher than 15 min, keep the exact videos with zero auto-refresh.
             var showedCache = false
+            var cacheWasFresh = false
             if (!musicMode && !forceNetworkRefresh && lastExploreItems.isEmpty()) {
                 val cached = YouTubeStore.loadHomeFeedCache(applicationContext, accountKey)
                 if (cached != null && cached.items.isNotEmpty()) {
                     showedCache = true
+                    val ageMs = System.currentTimeMillis() - cached.savedAtMs
+                    cacheWasFresh = cached.savedAtMs > 0L && ageMs in 0L until HOME_FEED_CACHE_TTL_MS
                     runOnUiThread {
                         if (gen != requestGen || isFinishing) return@runOnUiThread
                         lastExploreItems = cached.items.toMutableList()
+                        exploreContinuation = cached.continuationToken
+                        lastLoadedFeedIsHome = true
                         if (cached.chips.isNotEmpty()) {
                             homeTopicChips = cached.chips
                             if (selectedTopicLabel == null) {
@@ -1525,10 +1614,14 @@ class YouTubeActivity : AppCompatActivity() {
                             showItems(lastExploreItems, "Search above to find any YouTube video or playlist")
                         }
                         setLoading(false)
-                        syncProgress.visibility = View.VISIBLE
+                        syncProgress.visibility = if (cacheWasFresh) View.GONE else View.VISIBLE
+                    }
+                    if (cacheWasFresh) {
+                        return@execute
                     }
                 }
             }
+            val shouldBufferInsteadOfSwap = showedCache || keepVisibleHomeStable
             var page = if (musicMode) {
                 YouTubeInnerTube.fetchPersonalizedMusicPage(
                     context = applicationContext,
@@ -1579,7 +1672,8 @@ class YouTubeActivity : AppCompatActivity() {
                     context = applicationContext,
                     accountKey = accountKey,
                     items = page.items,
-                    chips = page.chips
+                    chips = page.chips,
+                    continuationToken = page.continuationToken
                 )
             }
             runOnUiThread {
@@ -1587,9 +1681,26 @@ class YouTubeActivity : AppCompatActivity() {
                 setLoading(false)
                 syncProgress.visibility = View.GONE
                 swipeRefresh.isRefreshing = false
-                if (page.items.isNotEmpty() || !showedCache) {
+                // Option 1 + 3: never swap visible Home cards out from under the user's thumb
+                // during an automatic background refresh. Buffer fresh items behind "↑ New videos".
+                if (shouldBufferInsteadOfSwap && page.items.isNotEmpty()) {
+                    if (isDifferentFromCurrentFeed(lastExploreItems, page.items)) {
+                        pendingHomeFeed = PendingHomeFeed(
+                            items = page.items,
+                            continuationToken = page.continuationToken,
+                            chips = page.chips,
+                            accountKey = accountKey,
+                            savedAtMs = System.currentTimeMillis()
+                        )
+                        scheduleShowNewVideosPill()
+                    } else if (exploreContinuation.isNullOrBlank()) {
+                        exploreContinuation = page.continuationToken
+                    }
+                } else if (page.items.isNotEmpty() || !showedCache) {
+                    hideNewVideosPill(clearPending = true)
                     lastExploreItems = page.items.toMutableList()
                     exploreContinuation = page.continuationToken
+                    lastLoadedFeedIsHome = !musicMode
                     if (!musicMode && page.chips.isNotEmpty()) {
                         homeTopicChips = page.chips
                         if (selectedTopicLabel == null) {
@@ -1610,10 +1721,145 @@ class YouTubeActivity : AppCompatActivity() {
         }
     }
 
+    private fun updateNewVideosPillStyle() {
+        if (!::newVideosPill.isInitialized) return
+        val density = resources.displayMetrics.density
+        newVideosPill.background = ZapThemeManager.makeAccentPillDrawable(
+            density = density,
+            accent = ZapThemeManager.activeAccent(this),
+            secondary = ZapThemeManager.activeSecondaryAccent(this),
+            cornerRadiusDp = 18f
+        )
+    }
+
+    private fun syncNewVideosPillPosition() {
+        if (!::newVideosPill.isInitialized || !::collapsibleHeader.isInitialized) return
+        val dp = resources.displayMetrics.density
+        val visibleHeaderBottom = (baseHeaderHeightPx + collapsibleHeader.translationY).coerceAtLeast(0f)
+        newVideosPill.translationY = visibleHeaderBottom + (10f * dp)
+    }
+
+    private fun isUserInteractingWithFeed(): Boolean {
+        if (recyclerScrollState != RecyclerView.SCROLL_STATE_IDLE) return true
+        return lastFeedTouchAtMs > 0L &&
+            (SystemClock.elapsedRealtime() - lastFeedTouchAtMs) < TOUCH_SAFETY_WINDOW_MS
+    }
+
+    private fun canShowNewVideosPillNow(): Boolean {
+        return pendingHomeFeed != null &&
+            lastLoadedFeedIsHome &&
+            currentTab == Tab.EXPLORE &&
+            openPlaylist == null &&
+            !isOpeningPlaylist &&
+            currentQuery.isNullOrBlank() &&
+            signedInFeedMode == SignedInFeedMode.NONE &&
+            currentFilter == YouTubeInnerTube.SearchFilter.ALL &&
+            (!::suggestionsBox.isInitialized || suggestionsBox.visibility != View.VISIBLE)
+    }
+
+    private fun isDifferentFromCurrentFeed(current: List<YtItem>, incoming: List<YtItem>): Boolean {
+        if (current.isEmpty()) return incoming.isNotEmpty()
+        if (current.size < 4 && incoming.size > current.size) return true
+        val existingTopIds = current.take(18).map { it.id }.toSet()
+        val newTopCount = incoming.take(12).count { it.id !in existingTopIds }
+        return newTopCount >= 2
+    }
+
+    private fun scheduleShowNewVideosPill() {
+        showPillRunnable?.let { mainHandler.removeCallbacks(it) }
+        showPillRunnable = null
+        if (!canShowNewVideosPillNow()) {
+            hideNewVideosPill(clearPending = false)
+            return
+        }
+        if (isUserInteractingWithFeed()) {
+            val r = Runnable {
+                showPillRunnable = null
+                scheduleShowNewVideosPill()
+            }
+            showPillRunnable = r
+            mainHandler.postDelayed(r, 650L)
+            return
+        }
+        if (!::newVideosPill.isInitialized) return
+        updateNewVideosPillStyle()
+        syncNewVideosPillPosition()
+        if (newVideosPill.visibility != View.VISIBLE) {
+            newVideosPill.alpha = 0f
+            newVideosPill.scaleX = 0.88f
+            newVideosPill.scaleY = 0.88f
+            newVideosPill.visibility = View.VISIBLE
+            newVideosPill.animate().cancel()
+            newVideosPill.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(180L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        }
+    }
+
+    private fun hideNewVideosPill(clearPending: Boolean) {
+        showPillRunnable?.let { mainHandler.removeCallbacks(it) }
+        showPillRunnable = null
+        if (clearPending) {
+            pendingHomeFeed = null
+        }
+        if (!::newVideosPill.isInitialized || newVideosPill.visibility != View.VISIBLE) return
+        newVideosPill.animate().cancel()
+        if (clearPending) {
+            newVideosPill.visibility = View.GONE
+            newVideosPill.alpha = 1f
+            newVideosPill.scaleX = 1f
+            newVideosPill.scaleY = 1f
+        } else {
+            newVideosPill.animate()
+                .alpha(0f)
+                .scaleX(0.92f)
+                .scaleY(0.92f)
+                .setDuration(120L)
+                .withEndAction {
+                    newVideosPill.visibility = View.GONE
+                    newVideosPill.alpha = 1f
+                    newVideosPill.scaleX = 1f
+                    newVideosPill.scaleY = 1f
+                }
+                .start()
+        }
+    }
+
+    private fun applyPendingHomeFeed() {
+        val pending = pendingHomeFeed ?: return
+        if (pending.accountKey != currentAccountFingerprint()) {
+            hideNewVideosPill(clearPending = true)
+            return
+        }
+        hideNewVideosPill(clearPending = true)
+        lastExploreItems = pending.items.toMutableList()
+        exploreContinuation = pending.continuationToken
+        lastLoadedFeedIsHome = true
+        if (pending.chips.isNotEmpty()) {
+            homeTopicChips = pending.chips
+            if (selectedTopicLabel == null) {
+                selectedTopicLabel = pending.chips.firstOrNull { it.selected }?.label
+                    ?: pending.chips.firstOrNull()?.label
+            }
+            renderHomeTopicChips()
+        }
+        if (currentTab == Tab.EXPLORE && openPlaylist == null) {
+            showItems(lastExploreItems, "Search above to find any YouTube video or playlist")
+            recycler.smoothScrollToPosition(0)
+            showCollapsibleHeader(animate = true)
+        }
+    }
+
     private fun loadHomeTopicChip(chip: YouTubeInnerTube.FeedChip) {
         val token = chip.continuationToken ?: return
         val gen = ++requestGen
         pagingMode = PagingMode.HOME
+        lastLoadedFeedIsHome = false
+        hideNewVideosPill(clearPending = true)
         exploreContinuation = null
         isLoadingMoreExplore = false
         syncProgress.visibility = View.GONE
@@ -1637,6 +1883,8 @@ class YouTubeActivity : AppCompatActivity() {
     private fun loadSignedInSpecialFeed(mode: SignedInFeedMode) {
         val gen = ++requestGen
         openPlaylist = null
+        lastLoadedFeedIsHome = false
+        hideNewVideosPill(clearPending = true)
         playlistBanner.visibility = View.GONE
         syncProgress.visibility = View.GONE
         updateSwipeRefreshEnabled()
@@ -1753,6 +2001,7 @@ class YouTubeActivity : AppCompatActivity() {
         val gen = ++requestGen
         isOpeningPlaylist = true
         openPlaylist = null
+        hideNewVideosPill(clearPending = false)
         filterRow.visibility = View.GONE
         topicRow.visibility = View.GONE
         syncProgress.visibility = View.GONE
@@ -1812,6 +2061,9 @@ class YouTubeActivity : AppCompatActivity() {
             updateTopicChipsVisibility()
             syncCardStyleForCurrentView()
             showItems(lastExploreItems, "Search YouTube to find videos or playlists")
+            if (pendingHomeFeed != null && canShowNewVideosPillNow()) {
+                scheduleShowNewVideosPill()
+            }
         } else {
             selectTab(currentTab)
         }
@@ -1957,5 +2209,10 @@ class YouTubeActivity : AppCompatActivity() {
     private fun hideKeyboard() {
         val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.hideSoftInputFromWindow(searchInput.windowToken, 0)
+    }
+
+    companion object {
+        private const val HOME_FEED_CACHE_TTL_MS = 15L * 60L * 1000L
+        private const val TOUCH_SAFETY_WINDOW_MS = 2_200L
     }
 }

@@ -9,6 +9,7 @@ import android.view.ViewOutlineProvider
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import com.zaptune.R
 
@@ -38,11 +39,47 @@ class YtItemAdapter(
         }
     }
 
+    private var lastQueueMode: Boolean = isQueueMode()
+
     fun submitList(newItems: List<YtItem>, activeId: String? = activeVideoId) {
+        val oldActiveId = activeVideoId
+        val oldQueueMode = lastQueueMode
+        val newQueueMode = isQueueMode()
+        if (items.isEmpty()) {
+            items.addAll(newItems)
+            activeVideoId = activeId
+            lastQueueMode = newQueueMode
+            if (newItems.isNotEmpty()) {
+                notifyItemRangeInserted(0, newItems.size)
+            }
+            return
+        }
+        val oldList = items.toList()
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
+            override fun getOldListSize(): Int = oldList.size
+            override fun getNewListSize(): Int = newItems.size
+
+            override fun areItemsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                val oldItem = oldList[oldItemPosition]
+                val newItem = newItems[newItemPosition]
+                return oldItem.id == newItem.id && oldItem.isPlaylist == newItem.isPlaylist
+            }
+
+            override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
+                if (oldQueueMode != newQueueMode) return false
+                val oldItem = oldList[oldItemPosition]
+                val newItem = newItems[newItemPosition]
+                if (oldItem != newItem) return false
+                val oldActive = !oldItem.isPlaylist && oldItem.id == oldActiveId
+                val newActive = !newItem.isPlaylist && newItem.id == activeId
+                return oldActive == newActive
+            }
+        })
         items.clear()
         items.addAll(newItems)
         activeVideoId = activeId
-        notifyDataSetChanged()
+        lastQueueMode = newQueueMode
+        diff.dispatchUpdatesTo(this)
     }
 
     fun appendItems(moreItems: List<YtItem>) {
@@ -53,9 +90,13 @@ class YtItemAdapter(
     }
 
     fun setActiveVideoId(id: String?) {
-        if (activeVideoId != id) {
-            activeVideoId = id
-            notifyDataSetChanged()
+        if (activeVideoId == id) return
+        val prevId = activeVideoId
+        activeVideoId = id
+        items.forEachIndexed { idx, item ->
+            if (!item.isPlaylist && (item.id == prevId || item.id == id)) {
+                notifyItemChanged(idx)
+            }
         }
     }
 
@@ -122,7 +163,10 @@ class YtItemAdapter(
                 holder.channelAvatar.setImageDrawable(null)
                 holder.channelAvatar.visibility = View.GONE
             }
-            holder.channelClickArea.setOnClickListener { onChannelClick?.invoke(item) }
+            holder.channelClickArea.setOnClickListener {
+                val pos = holder.bindingAdapterPosition
+                if (pos in items.indices) onChannelClick?.invoke(items[pos])
+            }
         } else {
             holder.channelClickArea?.visibility = View.GONE
             holder.channelClickArea?.setOnClickListener(null)
@@ -144,18 +188,33 @@ class YtItemAdapter(
         holder.audioBtn?.let { btn ->
             if (!item.isPlaylist && onAudioPlay != null) {
                 btn.visibility = View.VISIBLE
-                btn.setOnClickListener { onAudioPlay.invoke(item, position) }
+                btn.setOnClickListener {
+                    val pos = holder.bindingAdapterPosition
+                    if (pos in items.indices) onAudioPlay.invoke(items[pos], pos)
+                }
             } else {
                 btn.visibility = View.GONE
                 btn.setOnClickListener(null)
             }
         }
 
-        holder.itemView.setOnClickListener { onClick(item, position) }
-        holder.downloadBtn.setOnClickListener { onDownload(item) }
-        holder.queueBtn.setOnClickListener { onQueue(item, position) }
+        holder.itemView.setOnClickListener {
+            val pos = holder.bindingAdapterPosition
+            if (pos in items.indices) onClick(items[pos], pos)
+        }
+        holder.downloadBtn.setOnClickListener {
+            val pos = holder.bindingAdapterPosition
+            if (pos in items.indices) onDownload(items[pos])
+        }
+        holder.queueBtn.setOnClickListener {
+            val pos = holder.bindingAdapterPosition
+            if (pos in items.indices) onQueue(items[pos], pos)
+        }
         holder.bookmark.setOnClickListener {
-            val now = YouTubeStore.toggleBookmark(context, item)
+            val pos = holder.bindingAdapterPosition
+            if (pos !in items.indices) return@setOnClickListener
+            val target = items[pos]
+            val now = YouTubeStore.toggleBookmark(context, target)
             holder.bookmark.text = if (now) "★" else "☆"
             holder.bookmark.setTextColor(
                 ContextCompat.getColor(
@@ -163,7 +222,7 @@ class YtItemAdapter(
                     if (now) R.color.zaptune_orange else R.color.zaptune_subtext
                 )
             )
-            onBookmarkChanged?.invoke(item, now)
+            onBookmarkChanged?.invoke(target, now)
         }
     }
 
