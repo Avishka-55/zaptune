@@ -3,6 +3,7 @@ package com.zaptune.youtube
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.Outline
 import android.os.Bundle
 import android.view.View
@@ -17,14 +18,20 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.zaptune.LoginActivity
 import com.zaptune.R
+import com.zaptune.ZapThemeManager
 import com.zaptune.engine.WebViewCookieSync
 import java.util.concurrent.Executors
 
 /**
  * Native YouTube Channel Page: shows channel avatar, subscriber count,
- * live Subscribe button, and infinite-scroll Videos & Playlists tabs.
+ * live Subscribe button, and infinite-scroll Videos, Playlists & Live tabs.
  */
 class YouTubeChannelActivity : AppCompatActivity() {
+
+    private data class CachedTab(
+        val items: MutableList<YtItem>,
+        val continuationToken: String?
+    )
 
     private lateinit var topTitle: TextView
     private lateinit var avatarView: ImageView
@@ -33,6 +40,7 @@ class YouTubeChannelActivity : AppCompatActivity() {
     private lateinit var subscribeBtn: TextView
     private lateinit var tabVideos: TextView
     private lateinit var tabPlaylists: TextView
+    private lateinit var tabLive: TextView
     private lateinit var recycler: RecyclerView
     private lateinit var loading: ProgressBar
     private lateinit var emptyView: TextView
@@ -42,9 +50,12 @@ class YouTubeChannelActivity : AppCompatActivity() {
     private var channelId: String = ""
     private var activeTab = YouTubeInnerTube.ChannelTab.VIDEOS
     private var isSubscribed = false
+    private var hasLiveTab: Boolean? = null
+    private var liveTabParams: String? = null
     private var continuationToken: String? = null
     private var isLoadingMore = false
     private var loadedItems = mutableListOf<YtItem>()
+    private val tabCache = mutableMapOf<YouTubeInnerTube.ChannelTab, CachedTab>()
     private var requestGen = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,6 +79,7 @@ class YouTubeChannelActivity : AppCompatActivity() {
         subscribeBtn = findViewById(R.id.channelSubscribeBtn)
         tabVideos = findViewById(R.id.channelTabVideos)
         tabPlaylists = findViewById(R.id.channelTabPlaylists)
+        tabLive = findViewById(R.id.channelTabLive)
         recycler = findViewById(R.id.channelList)
         loading = findViewById(R.id.channelLoading)
         emptyView = findViewById(R.id.channelEmpty)
@@ -90,6 +102,7 @@ class YouTubeChannelActivity : AppCompatActivity() {
         subscribeBtn.setOnClickListener { toggleSubscribe() }
         tabVideos.setOnClickListener { selectTab(YouTubeInnerTube.ChannelTab.VIDEOS) }
         tabPlaylists.setOnClickListener { selectTab(YouTubeInnerTube.ChannelTab.PLAYLISTS) }
+        tabLive.setOnClickListener { selectTab(YouTubeInnerTube.ChannelTab.LIVE) }
 
         adapter = YtItemAdapter(
             context = this,
@@ -147,14 +160,64 @@ class YouTubeChannelActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun emptyMessageFor(tab: YouTubeInnerTube.ChannelTab): String = when (tab) {
+        YouTubeInnerTube.ChannelTab.VIDEOS -> "No videos found on this channel"
+        YouTubeInnerTube.ChannelTab.PLAYLISTS -> "No playlists found on this channel"
+        YouTubeInnerTube.ChannelTab.LIVE -> "No live streams found on this channel"
+    }
+
+    private fun styleTab(view: TextView, selected: Boolean) {
+        val density = resources.displayMetrics.density
+        if (selected) {
+            view.background = ZapThemeManager.makeAccentPillDrawable(
+                density,
+                ZapThemeManager.activeAccent(this),
+                ZapThemeManager.activeSecondaryAccent(this),
+                17f
+            )
+            view.setTextColor(Color.WHITE)
+            view.setTypeface(null, android.graphics.Typeface.BOLD)
+        } else {
+            view.setBackgroundResource(R.drawable.yt_chip_bg)
+            view.setTextColor(ContextCompat.getColor(this, R.color.zaptune_subtext))
+            view.setTypeface(null, android.graphics.Typeface.NORMAL)
+        }
+    }
+
     private fun selectTab(tab: YouTubeInnerTube.ChannelTab) {
         activeTab = tab
-        val isVideos = tab == YouTubeInnerTube.ChannelTab.VIDEOS
-        tabVideos.setBackgroundResource(if (isVideos) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-        tabVideos.setTextColor(ContextCompat.getColor(this, if (isVideos) R.color.zaptune_text else R.color.zaptune_subtext))
-        tabPlaylists.setBackgroundResource(if (!isVideos) R.drawable.yt_chip_selected else R.drawable.yt_chip_bg)
-        tabPlaylists.setTextColor(ContextCompat.getColor(this, if (!isVideos) R.color.zaptune_text else R.color.zaptune_subtext))
-        adapter.setLargeCardMode(isVideos)
+        styleTab(tabVideos, tab == YouTubeInnerTube.ChannelTab.VIDEOS)
+        styleTab(tabPlaylists, tab == YouTubeInnerTube.ChannelTab.PLAYLISTS)
+        styleTab(tabLive, tab == YouTubeInnerTube.ChannelTab.LIVE)
+        adapter.setLargeCardMode(tab != YouTubeInnerTube.ChannelTab.PLAYLISTS)
+
+        val cached = tabCache[tab]
+        if (cached != null) {
+            ++requestGen
+            loading.visibility = View.GONE
+            isLoadingMore = false
+            loadedItems = cached.items.toMutableList()
+            continuationToken = cached.continuationToken
+            adapter.submitList(loadedItems, YouTubePlaybackService.currentState.currentItem?.id)
+            if (loadedItems.isEmpty()) {
+                emptyView.text = emptyMessageFor(tab)
+                emptyView.visibility = View.VISIBLE
+            } else {
+                emptyView.visibility = View.GONE
+            }
+            return
+        }
+        if (tab == YouTubeInnerTube.ChannelTab.LIVE && hasLiveTab == false) {
+            ++requestGen
+            loading.visibility = View.GONE
+            isLoadingMore = false
+            loadedItems = mutableListOf()
+            continuationToken = null
+            adapter.submitList(emptyList(), YouTubePlaybackService.currentState.currentItem?.id)
+            emptyView.text = emptyMessageFor(tab)
+            emptyView.visibility = View.VISIBLE
+            return
+        }
         loadTab(tab)
     }
 
@@ -164,8 +227,14 @@ class YouTubeChannelActivity : AppCompatActivity() {
         isLoadingMore = false
         loading.visibility = View.VISIBLE
         emptyView.visibility = View.GONE
+        val overrideParams = if (tab == YouTubeInnerTube.ChannelTab.LIVE) liveTabParams else null
         io.execute {
-            val page = YouTubeInnerTube.fetchChannelTab(applicationContext, channelId, tab = tab)
+            val page = YouTubeInnerTube.fetchChannelTab(
+                context = applicationContext,
+                channelId = channelId,
+                tab = tab,
+                overrideParams = overrideParams
+            )
             runOnUiThread {
                 if (gen != requestGen || isFinishing) return@runOnUiThread
                 loading.visibility = View.GONE
@@ -183,18 +252,21 @@ class YouTubeChannelActivity : AppCompatActivity() {
                 if (page.avatarUrl.isNotBlank()) {
                     ThumbnailLoader.load(page.avatarUrl, avatarView, targetWidthPx = 160)
                 }
+                if (page.hasLiveTab != null) {
+                    hasLiveTab = page.hasLiveTab
+                }
+                if (!page.liveTabParams.isNullOrBlank()) {
+                    liveTabParams = page.liveTabParams
+                }
                 isSubscribed = page.isSubscribed
                 updateSubscribeButton()
 
                 loadedItems = page.items.toMutableList()
                 continuationToken = page.continuationToken
+                tabCache[tab] = CachedTab(loadedItems.toMutableList(), continuationToken)
                 adapter.submitList(loadedItems, YouTubePlaybackService.currentState.currentItem?.id)
                 if (loadedItems.isEmpty()) {
-                    emptyView.text = if (tab == YouTubeInnerTube.ChannelTab.VIDEOS) {
-                        "No videos found on this channel"
-                    } else {
-                        "No playlists found on this channel"
-                    }
+                    emptyView.text = emptyMessageFor(tab)
                     emptyView.visibility = View.VISIBLE
                 }
             }
@@ -232,7 +304,10 @@ class YouTubeChannelActivity : AppCompatActivity() {
                 }
                 if (fresh.isNotEmpty()) {
                     loadedItems.addAll(fresh)
+                    tabCache[tab] = CachedTab(loadedItems.toMutableList(), continuationToken)
                     adapter.appendItems(fresh)
+                } else {
+                    tabCache[tab] = CachedTab(loadedItems.toMutableList(), continuationToken)
                 }
             }
         }
@@ -240,9 +315,18 @@ class YouTubeChannelActivity : AppCompatActivity() {
 
     private fun updateSubscribeButton() {
         subscribeBtn.text = if (isSubscribed) "✓ Subscribed" else "🔔 Subscribe"
-        subscribeBtn.setBackgroundResource(
-            if (isSubscribed) R.drawable.yt_chip_bg else R.drawable.yt_chip_selected
-        )
+        if (isSubscribed) {
+            subscribeBtn.setBackgroundResource(R.drawable.yt_chip_bg)
+            subscribeBtn.setTextColor(ContextCompat.getColor(this, R.color.zaptune_text))
+        } else {
+            subscribeBtn.background = ZapThemeManager.makeAccentPillDrawable(
+                resources.displayMetrics.density,
+                ZapThemeManager.activeAccent(this),
+                ZapThemeManager.activeSecondaryAccent(this),
+                17f
+            )
+            subscribeBtn.setTextColor(Color.WHITE)
+        }
     }
 
     private fun toggleSubscribe() {

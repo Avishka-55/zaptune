@@ -129,7 +129,8 @@ object YouTubeInnerTube {
 
     enum class ChannelTab(val params: String) {
         VIDEOS("EgZ2aWRlb3PyBgQKAjoA"),
-        PLAYLISTS("EglwbGF5bGlzdHPyBgQKAkIA")
+        PLAYLISTS("EglwbGF5bGlzdHPyBgQKAkIA"),
+        LIVE("EgdzdHJlYW1z8gYECgJ6AA==")
     }
 
     data class ChannelPage(
@@ -140,7 +141,9 @@ object YouTubeInnerTube {
         val avatarUrl: String,
         val isSubscribed: Boolean,
         val items: List<YtItem>,
-        val continuationToken: String?
+        val continuationToken: String?,
+        val hasLiveTab: Boolean? = null,
+        val liveTabParams: String? = null
     )
 
     data class YtComment(
@@ -1458,7 +1461,8 @@ object YouTubeInnerTube {
         context: Context,
         channelId: String,
         tab: ChannelTab = ChannelTab.VIDEOS,
-        continuationToken: String? = null
+        continuationToken: String? = null,
+        overrideParams: String? = null
     ): ChannelPage? {
         val authHeaders = WebViewCookieSync.buildYouTubeAuthHeaders(context)
         val cfg = YouTubeSessionConfig.ensureWebConfig()
@@ -1470,7 +1474,9 @@ object YouTubeInnerTube {
                     put("continuation", continuationToken)
                 } else {
                     put("browseId", channelId)
-                    if (useParams) put("params", tab.params)
+                    if (useParams) {
+                        put("params", overrideParams?.takeIf { it.isNotBlank() } ?: tab.params)
+                    }
                 }
             }
             return postInnerTube(
@@ -1565,13 +1571,46 @@ object YouTubeInnerTube {
         }
         scanSubState(root)
 
-        val rawItems = mutableListOf<YtItem>()
-        collectItems(root, rawItems, seen = mutableSetOf())
-        val items = when (tab) {
-            ChannelTab.VIDEOS -> rawItems.filter { !it.isPlaylist }
-            ChannelTab.PLAYLISTS -> rawItems.filter { it.isPlaylist }
+        var hasLiveTab: Boolean? = null
+        var liveTabParams: String? = null
+        if (continuationToken.isNullOrBlank()) {
+            val tabsArr = root.optJSONObject("contents")
+                ?.optJSONObject("twoColumnBrowseResultsRenderer")
+                ?.optJSONArray("tabs")
+            if (tabsArr != null && tabsArr.length() > 0) {
+                var foundLive = false
+                for (i in 0 until tabsArr.length()) {
+                    val tr = tabsArr.optJSONObject(i)?.optJSONObject("tabRenderer") ?: continue
+                    val tTitle = tr.optString("title").trim()
+                    val ep = tr.optJSONObject("endpoint")?.optJSONObject("browseEndpoint")
+                    val canonical = ep?.optString("canonicalBaseUrl").orEmpty()
+                    if (tTitle.equals("Live", ignoreCase = true) ||
+                        tTitle.equals("Streams", ignoreCase = true) ||
+                        canonical.endsWith("/streams")
+                    ) {
+                        foundLive = true
+                        liveTabParams = ep?.optString("params")?.takeIf { it.isNotBlank() }
+                        break
+                    }
+                }
+                hasLiveTab = foundLive
+            }
         }
-        val next = findFeedContinuationToken(root)?.takeIf { it != continuationToken }
+
+        val items: List<YtItem>
+        val next: String?
+        if (tab == ChannelTab.LIVE && continuationToken.isNullOrBlank() && hasLiveTab == false) {
+            items = emptyList()
+            next = null
+        } else {
+            val rawItems = mutableListOf<YtItem>()
+            collectItems(root, rawItems, seen = mutableSetOf())
+            items = when (tab) {
+                ChannelTab.VIDEOS, ChannelTab.LIVE -> rawItems.filter { !it.isPlaylist }
+                ChannelTab.PLAYLISTS -> rawItems.filter { it.isPlaylist }
+            }
+            next = findFeedContinuationToken(root)?.takeIf { it != continuationToken }
+        }
         return ChannelPage(
             channelId = channelId,
             title = title.ifBlank { "Channel" },
@@ -1580,7 +1619,9 @@ object YouTubeInnerTube {
             avatarUrl = avatar,
             isSubscribed = isSubscribed,
             items = items,
-            continuationToken = next
+            continuationToken = next,
+            hasLiveTab = hasLiveTab,
+            liveTabParams = liveTabParams
         )
     }
 
