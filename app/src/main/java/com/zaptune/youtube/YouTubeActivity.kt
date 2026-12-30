@@ -49,9 +49,9 @@ import java.util.concurrent.Executors
  */
 class YouTubeActivity : AppCompatActivity() {
 
-    private enum class Tab { EXPLORE, BOOKMARKS, HISTORY, QUEUE }
+    private enum class Tab { EXPLORE, MUSIC, BOOKMARKS, HISTORY, QUEUE }
     private enum class SignedInFeedMode { NONE, SUBSCRIPTIONS, WATCH_LATER }
-    private enum class PagingMode { NONE, HOME, MUSIC, SUBSCRIPTIONS, WATCH_LATER, SEARCH, LIKED, PLAYLISTS }
+    private enum class PagingMode { NONE, HOME, MUSIC, SUBSCRIPTIONS, WATCH_LATER, SEARCH, LIKED, PLAYLISTS, HISTORY }
     private enum class MeSection(val label: String) {
         SAVED("☆ Saved"),
         HISTORY("🕘 History"),
@@ -135,6 +135,11 @@ class YouTubeActivity : AppCompatActivity() {
     private var showPillRunnable: Runnable? = null
     private var exploreContinuation: String? = null
     private var isLoadingMoreExplore = false
+    private var musicItems: MutableList<YtItem> = mutableListOf()
+    private var musicContinuation: String? = null
+    private var musicLoadedAtMs: Long = 0L
+    private var musicLoadedAccountKey: String? = null
+    private var isLoadingMoreMusic = false
     private var homeTopicChips: List<YouTubeInnerTube.FeedChip> = emptyList()
     private var selectedTopicLabel: String? = null
     private var requestGen = 0
@@ -284,6 +289,7 @@ class YouTubeActivity : AppCompatActivity() {
 
         tabViews = mapOf(
             Tab.EXPLORE to findViewById(R.id.ytTabExplore),
+            Tab.MUSIC to findViewById(R.id.ytTabMusic),
             Tab.BOOKMARKS to findViewById(R.id.ytTabBookmarks),
             Tab.HISTORY to findViewById(R.id.ytTabHistory),
             Tab.QUEUE to findViewById(R.id.ytTabQueue)
@@ -298,6 +304,9 @@ class YouTubeActivity : AppCompatActivity() {
                     } else {
                         refreshCurrentExploreFeed()
                     }
+                } else if (tab == Tab.MUSIC && currentTab == Tab.MUSIC && openPlaylist == null) {
+                    recycler.smoothScrollToPosition(0)
+                    loadMusicTab(forceNetworkRefresh = true)
                 } else {
                     selectTab(tab)
                 }
@@ -428,6 +437,8 @@ class YouTubeActivity : AppCompatActivity() {
                 if (openPlaylist != null) return
                 if (currentTab == Tab.BOOKMARKS) {
                     if (mePagingMode == PagingMode.NONE || isLoadingMoreMe || meContinuation.isNullOrBlank()) return
+                } else if (currentTab == Tab.MUSIC) {
+                    if (isLoadingMoreMusic || musicContinuation.isNullOrBlank()) return
                 } else {
                     if (currentTab != Tab.EXPLORE) return
                     if (pagingMode == PagingMode.NONE) return
@@ -452,6 +463,9 @@ class YouTubeActivity : AppCompatActivity() {
         })
         setupPullToRefresh()
 
+        YouTubeStore.getLastMeSection(this)?.let { saved ->
+            MeSection.values().firstOrNull { it.name == saved }?.let { meSection = it }
+        }
         refreshRecentChips()
         updateForYouTabLabel()
         updateFilterChipStyles()
@@ -472,9 +486,7 @@ class YouTubeActivity : AppCompatActivity() {
             currentQuery = startQuery
             runSearch(startQuery)
         } else if (startMode == "music") {
-            currentFilter = YouTubeInnerTube.SearchFilter.MUSIC
-            updateFilterChipStyles()
-            loadExplore(musicMode = true)
+            selectTab(Tab.MUSIC)
         } else if (startMode == "history") {
             meSection = MeSection.HISTORY
             selectTab(Tab.BOOKMARKS)
@@ -493,6 +505,10 @@ class YouTubeActivity : AppCompatActivity() {
             return
         }
         val startMode = intent.getStringExtra("start_mode")
+        if (startMode == "music") {
+            selectTab(Tab.MUSIC)
+            return
+        }
         if (startMode == "history") {
             meSection = MeSection.HISTORY
             selectTab(Tab.BOOKMARKS)
@@ -550,12 +566,21 @@ class YouTubeActivity : AppCompatActivity() {
             selectedTopicLabel = null
             lastExploreItems.clear()
             lastLoadedFeedIsHome = false
+            musicItems.clear()
+            musicContinuation = null
+            musicLoadedAtMs = 0L
+            musicLoadedAccountKey = null
+            isLoadingMoreMusic = false
             hideNewVideosPill(clearPending = true)
             updateForYouTabLabel()
             updateFilterChipStyles()
             updateTopicChipsVisibility()
             if (currentTab == Tab.EXPLORE && currentQuery.isNullOrBlank() && openPlaylist == null) {
                 loadExploreForCurrentFilter()
+            } else if (currentTab == Tab.MUSIC && openPlaylist == null) {
+                loadMusicTab(forceNetworkRefresh = true)
+            } else if (currentTab == Tab.BOOKMARKS && openPlaylist == null) {
+                renderMe()
             }
         } else {
             lastAccountFingerprint = fp
@@ -715,6 +740,21 @@ class YouTubeActivity : AppCompatActivity() {
                     loadExplore(currentFilter == YouTubeInnerTube.SearchFilter.MUSIC)
                 }
             }
+            Tab.MUSIC -> {
+                hideNewVideosPill(clearPending = false)
+                val accountKey = currentAccountFingerprint()
+                val ageMs = System.currentTimeMillis() - musicLoadedAtMs
+                val isFreshInMemory = musicItems.isNotEmpty() &&
+                    musicLoadedAccountKey == accountKey &&
+                    ageMs in 0L until HOME_FEED_CACHE_TTL_MS
+                if (isFreshInMemory) {
+                    setLoading(false)
+                    syncProgress.visibility = View.GONE
+                    showItems(musicItems, "No music recommendations found")
+                } else {
+                    loadMusicTab(forceNetworkRefresh = false)
+                }
+            }
             Tab.BOOKMARKS -> {
                 hideNewVideosPill(clearPending = false)
                 renderMe()
@@ -735,8 +775,9 @@ class YouTubeActivity : AppCompatActivity() {
      * compact side-by-side rows for Search, Playlists, Watch Later, Saved, History & Queue.
      */
     private fun shouldUseLargeCards(): Boolean {
+        if (openPlaylist != null) return false
+        if (currentTab == Tab.MUSIC) return true
         return currentTab == Tab.EXPLORE &&
-            openPlaylist == null &&
             currentQuery.isNullOrBlank() &&
             signedInFeedMode != SignedInFeedMode.WATCH_LATER &&
             currentFilter != YouTubeInnerTube.SearchFilter.PLAYLISTS
@@ -904,7 +945,7 @@ class YouTubeActivity : AppCompatActivity() {
 
     private fun updateSwipeRefreshEnabled() {
         if (!::swipeRefresh.isInitialized) return
-        val enabled = (currentTab == Tab.EXPLORE || currentTab == Tab.BOOKMARKS) &&
+        val enabled = (currentTab == Tab.EXPLORE || currentTab == Tab.MUSIC || currentTab == Tab.BOOKMARKS) &&
             openPlaylist == null &&
             !isOpeningPlaylist
         swipeRefresh.isEnabled = enabled
@@ -1119,7 +1160,11 @@ class YouTubeActivity : AppCompatActivity() {
 
     private fun refreshCurrentExploreFeed() {
         if (currentTab == Tab.BOOKMARKS) {
-            renderMe()
+            renderMe(forceRefresh = true)
+            return
+        }
+        if (currentTab == Tab.MUSIC) {
+            loadMusicTab(forceNetworkRefresh = true)
             return
         }
         val q = currentQuery
@@ -1174,19 +1219,18 @@ class YouTubeActivity : AppCompatActivity() {
         topicRow.visibility = if (currentTab == Tab.BOOKMARKS && openPlaylist == null) View.VISIBLE else View.GONE
     }
 
-    private fun renderMe() {
+    private fun renderMe(forceRefresh: Boolean = false) {
         renderMeChips()
         updateTopicChipsVisibility()
         when (meSection) {
             MeSection.SAVED -> {
                 mePagingMode = PagingMode.NONE
                 meContinuation = null
+                swipeRefresh.isRefreshing = false
                 renderBookmarks()
             }
             MeSection.HISTORY -> {
-                mePagingMode = PagingMode.NONE
-                meContinuation = null
-                renderHistory()
+                loadMeHistory(forceRefresh = forceRefresh)
             }
             else -> loadMeAccountSection(meSection)
         }
@@ -1220,6 +1264,7 @@ class YouTubeActivity : AppCompatActivity() {
                 setOnClickListener {
                     if (section == meSection) return@setOnClickListener
                     meSection = section
+                    YouTubeStore.setLastMeSection(applicationContext, section.name)
                     renderMe()
                 }
             }
@@ -1228,11 +1273,75 @@ class YouTubeActivity : AppCompatActivity() {
     }
 
     private fun fetchMePage(section: MeSection, token: String?): YouTubeInnerTube.FeedPage = when (section) {
+        MeSection.HISTORY -> YouTubeInnerTube.fetchWatchHistoryPage(applicationContext, token)
         MeSection.LIKED -> YouTubeInnerTube.fetchLikedVideosPage(applicationContext, token)
         MeSection.WATCH_LATER -> YouTubeInnerTube.fetchWatchLaterPage(applicationContext, token)
         MeSection.PLAYLISTS -> YouTubeInnerTube.fetchMyPlaylistsPage(applicationContext, token)
         MeSection.SUBS -> YouTubeInnerTube.fetchSubscriptionsPage(applicationContext, token)
         else -> YouTubeInnerTube.FeedPage(emptyList(), null)
+    }
+
+    private fun loadMeHistory(forceRefresh: Boolean) {
+        val localEntries = YouTubeStore.getHistory(this)
+        val localItems = localEntries.map { it.item }
+        if (!isSignedInToYouTube()) {
+            mePagingMode = PagingMode.NONE
+            meContinuation = null
+            isLoadingMoreMe = false
+            meItems = localItems.toMutableList()
+            swipeRefresh.isRefreshing = false
+            setLoading(false)
+            showItems(localItems, "Watch history is empty — sign in with 👤 to sync history from other devices")
+            return
+        }
+        mePagingMode = PagingMode.HISTORY
+        meContinuation = null
+        isLoadingMoreMe = false
+        val gen = ++requestGen
+        if (localItems.isNotEmpty() && !forceRefresh) {
+            meItems = localItems.toMutableList()
+            setLoading(false)
+            syncProgress.visibility = View.VISIBLE
+            showItems(localItems, "")
+        } else if (forceRefresh && meItems.isNotEmpty()) {
+            setLoading(false)
+            syncProgress.visibility = View.GONE
+            swipeRefresh.isRefreshing = true
+        } else {
+            meItems = mutableListOf()
+            showItems(emptyList(), "")
+            setLoading(true)
+        }
+        val recentCutoffMs = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        io.execute {
+            val page = YouTubeInnerTube.fetchWatchHistoryPage(applicationContext, null)
+            runOnUiThread {
+                if (gen != requestGen || isFinishing || currentTab != Tab.BOOKMARKS || meSection != MeSection.HISTORY) {
+                    return@runOnUiThread
+                }
+                setLoading(false)
+                syncProgress.visibility = View.GONE
+                swipeRefresh.isRefreshing = false
+                if (page.items.isEmpty()) {
+                    // Network failed or account history paused/empty: keep local ZapTune history visible.
+                    mePagingMode = PagingMode.NONE
+                    meContinuation = null
+                    meItems = localItems.toMutableList()
+                    showItems(localItems, "Watch history is empty")
+                    return@runOnUiThread
+                }
+                val remoteIds = page.items.mapTo(HashSet()) { it.id }
+                val recentLocalOnly = localEntries
+                    .filter { it.watchedAt >= recentCutoffMs && it.item.id !in remoteIds }
+                    .map { it.item }
+                val merged = ArrayList<YtItem>(recentLocalOnly.size + page.items.size)
+                merged.addAll(recentLocalOnly)
+                merged.addAll(page.items)
+                meItems = merged
+                meContinuation = page.continuationToken
+                showItems(merged, "Watch history is empty")
+            }
+        }
     }
 
     private fun loadMeAccountSection(section: MeSection) {
@@ -1241,6 +1350,7 @@ class YouTubeActivity : AppCompatActivity() {
         isLoadingMoreMe = false
         if (!isSignedInToYouTube()) {
             mePagingMode = PagingMode.NONE
+            swipeRefresh.isRefreshing = false
             setLoading(false)
             showItems(emptyList(), "Sign in with 👤 (top right) to see your ${section.label.substring(2).trim()}")
             return
@@ -1249,11 +1359,14 @@ class YouTubeActivity : AppCompatActivity() {
             MeSection.LIKED -> PagingMode.LIKED
             MeSection.WATCH_LATER -> PagingMode.WATCH_LATER
             MeSection.PLAYLISTS -> PagingMode.PLAYLISTS
+            MeSection.HISTORY -> PagingMode.HISTORY
             else -> PagingMode.SUBSCRIPTIONS
         }
         val gen = ++requestGen
-        showItems(emptyList(), "")
-        setLoading(true)
+        if (!swipeRefresh.isRefreshing) {
+            showItems(emptyList(), "")
+            setLoading(true)
+        }
         io.execute {
             val page = fetchMePage(section, null)
             runOnUiThread {
@@ -1261,6 +1374,7 @@ class YouTubeActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 setLoading(false)
+                swipeRefresh.isRefreshing = false
                 meItems = page.items.toMutableList()
                 meContinuation = page.continuationToken
                 showItems(page.items, "Nothing here yet — ${section.label.substring(2).trim()} is empty")
@@ -1921,9 +2035,121 @@ class YouTubeActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadMusicTab(forceNetworkRefresh: Boolean = false) {
+        val gen = ++requestGen
+        val accountKey = currentAccountFingerprint()
+        hideNewVideosPill(clearPending = false)
+        isLoadingMoreMusic = false
+        updateSwipeRefreshEnabled()
+        syncCardStyleForCurrentView()
+
+        val hasVisibleItems = musicItems.isNotEmpty() && musicLoadedAccountKey == accountKey
+        if (forceNetworkRefresh && hasVisibleItems) {
+            syncProgress.visibility = View.GONE
+            swipeRefresh.isRefreshing = true
+            setLoading(false)
+        } else if (hasVisibleItems) {
+            showItems(musicItems, "No music recommendations found")
+            syncProgress.visibility = View.VISIBLE
+            setLoading(false)
+        } else {
+            syncProgress.visibility = View.GONE
+            setLoading(true)
+        }
+
+        val knownMusicToken = homeTopicChips.firstOrNull {
+            it.label.equals("Music", ignoreCase = true)
+        }?.continuationToken
+
+        io.execute {
+            var showedCache = false
+            var cacheWasFresh = false
+            if (!forceNetworkRefresh && !hasVisibleItems) {
+                val cached = YouTubeStore.loadMusicFeedCache(applicationContext, accountKey)
+                if (cached != null && cached.items.isNotEmpty()) {
+                    showedCache = true
+                    val ageMs = System.currentTimeMillis() - cached.savedAtMs
+                    cacheWasFresh = cached.savedAtMs > 0L && ageMs in 0L until HOME_FEED_CACHE_TTL_MS
+                    runOnUiThread {
+                        if (gen != requestGen || isFinishing) return@runOnUiThread
+                        musicItems = cached.items.toMutableList()
+                        musicContinuation = cached.continuationToken
+                        musicLoadedAtMs = cached.savedAtMs
+                        musicLoadedAccountKey = accountKey
+                        if (currentTab == Tab.MUSIC && openPlaylist == null) {
+                            showItems(musicItems, "No music recommendations found")
+                        }
+                        setLoading(false)
+                        syncProgress.visibility = if (cacheWasFresh) View.GONE else View.VISIBLE
+                    }
+                    if (cacheWasFresh) return@execute
+                }
+            }
+
+            val page = YouTubeInnerTube.fetchPersonalizedMusicPage(
+                context = applicationContext,
+                continuationToken = null,
+                knownMusicChipToken = knownMusicToken
+            )
+            if (page.items.isNotEmpty()) {
+                YouTubeStore.saveMusicFeedCache(
+                    applicationContext,
+                    accountKey,
+                    page.items,
+                    page.continuationToken
+                )
+            }
+            runOnUiThread {
+                if (gen != requestGen || isFinishing) return@runOnUiThread
+                setLoading(false)
+                syncProgress.visibility = View.GONE
+                swipeRefresh.isRefreshing = false
+                if (page.items.isNotEmpty() || (!showedCache && !hasVisibleItems)) {
+                    musicItems = page.items.toMutableList()
+                    musicContinuation = page.continuationToken
+                    musicLoadedAtMs = System.currentTimeMillis()
+                    musicLoadedAccountKey = accountKey
+                    if (currentTab == Tab.MUSIC && openPlaylist == null) {
+                        showItems(musicItems, "No music recommendations found")
+                        if (forceNetworkRefresh) recycler.smoothScrollToPosition(0)
+                    }
+                }
+            }
+        }
+    }
+
     private fun loadMoreCurrentFeed() {
         if (currentTab == Tab.BOOKMARKS) {
             loadMoreMe()
+            return
+        }
+        if (currentTab == Tab.MUSIC) {
+            val token = musicContinuation ?: return
+            if (isLoadingMoreMusic) return
+            val gen = requestGen
+            isLoadingMoreMusic = true
+            io.execute {
+                val page = YouTubeInnerTube.fetchPersonalizedMusicPage(applicationContext, continuationToken = token)
+                runOnUiThread {
+                    isLoadingMoreMusic = false
+                    if (gen != requestGen || isFinishing || currentTab != Tab.MUSIC) {
+                        return@runOnUiThread
+                    }
+                    val existing = musicItems.map { it.id }.toHashSet()
+                    val fresh = page.items.filter { existing.add(it.id) }
+                    musicContinuation = if (page.continuationToken != token && fresh.isNotEmpty()) {
+                        page.continuationToken
+                    } else {
+                        null
+                    }
+                    if (fresh.isNotEmpty()) {
+                        musicItems.addAll(fresh)
+                        if (openPlaylist == null) {
+                            adapter.appendItems(fresh)
+                        }
+                    }
+                }
+            }
             return
         }
         val token = exploreContinuation ?: return
@@ -1944,7 +2170,7 @@ class YouTubeActivity : AppCompatActivity() {
                 } else {
                     YouTubeInnerTube.FeedPage(emptyList(), null)
                 }
-                PagingMode.NONE, PagingMode.LIKED, PagingMode.PLAYLISTS -> YouTubeInnerTube.FeedPage(emptyList(), null)
+                PagingMode.NONE, PagingMode.LIKED, PagingMode.PLAYLISTS, PagingMode.HISTORY -> YouTubeInnerTube.FeedPage(emptyList(), null)
             }
             runOnUiThread {
                 if (gen != requestGen || isFinishing) {

@@ -200,78 +200,115 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <!-- Main Section Tabs (Explore / Bookmarks / History / Queue) -->
-    <LinearLayout
+    <!-- Main Section Tabs (For You / Music / Me / Queue / Web) -->
+    <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/zaptune_nav"
-        android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="8dp">
+        android:fillViewport="true"
+        android:scrollbars="none">
 
-        <TextView
-            android:id="@+id/ytTabExplore"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/yt_chip_selected"
-            android:gravity="center"
-            android:text="Explore"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp">
 
-        <TextView
-            android:id="@+id/ytTabBookmarks"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/yt_chip_bg"
-            android:gravity="center"
-            android:text="Me"
-            android:textColor="@color/zaptune_subtext"
-            android:textSize="12sp" />
+            <TextView
+                android:id="@+id/ytTabExplore"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/yt_chip_selected"
+                android:gravity="center"
+                android:minWidth="68dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:text="Explore"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/ytTabHistory"
-            android:visibility="gone"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/yt_chip_bg"
-            android:gravity="center"
-            android:text="History"
-            android:textColor="@color/zaptune_subtext"
-            android:textSize="12sp" />
+            <TextView
+                android:id="@+id/ytTabMusic"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/yt_chip_bg"
+                android:gravity="center"
+                android:minWidth="62dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:text="Music"
+                android:textColor="@color/zaptune_subtext"
+                android:textSize="12sp" />
 
-        <TextView
-            android:id="@+id/ytTabQueue"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_marginEnd="6dp"
-            android:layout_weight="1"
-            android:background="@drawable/yt_chip_bg"
-            android:gravity="center"
-            android:text="Queue"
-            android:textColor="@color/zaptune_subtext"
-            android:textSize="12sp" />
+            <TextView
+                android:id="@+id/ytTabBookmarks"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/yt_chip_bg"
+                android:gravity="center"
+                android:minWidth="52dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:text="Me"
+                android:textColor="@color/zaptune_subtext"
+                android:textSize="12sp" />
 
-        <TextView
-            android:id="@+id/ytTabWeb"
-            android:layout_width="0dp"
-            android:layout_height="34dp"
-            android:layout_weight="1"
-            android:background="@drawable/yt_chip_bg"
-            android:gravity="center"
-            android:text="🌐 Web"
-            android:textColor="@color/zaptune_text"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/ytTabHistory"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/yt_chip_bg"
+                android:gravity="center"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:text="History"
+                android:textColor="@color/zaptune_subtext"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/ytTabQueue"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/yt_chip_bg"
+                android:gravity="center"
+                android:minWidth="62dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:text="Queue"
+                android:textColor="@color/zaptune_subtext"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/ytTabWeb"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/yt_chip_bg"
+                android:gravity="center"
+                android:minWidth="68dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:singleLine="true"
+                android:text="🌐 Web"
+                android:textColor="@color/zaptune_text"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
     <!-- Search Filter Chips (shown ONLY while viewing Search results) -->
     <HorizontalScrollView

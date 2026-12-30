@@ -24,6 +24,18 @@ object YouTubeStore {
     private const val KEY_CAPTION_TEXT_SIZE = "caption_text_size"
     private const val KEY_ACCOUNT_AVATAR_URL = "account_avatar_url"
     private const val KEY_ACCOUNT_AVATAR_KEY = "account_avatar_key"
+    private const val KEY_LAST_ME_SECTION = "last_me_section"
+
+    fun getLastMeSection(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_ME_SECTION, null)
+
+    fun setLastMeSection(context: Context, sectionName: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_LAST_ME_SECTION, sectionName)
+            .apply()
+    }
 
     fun getCachedAccountAvatar(context: Context, accountKey: String): String? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -52,6 +64,7 @@ object YouTubeStore {
     private fun historyFile(context: Context): File = File(storeDir(context), "history.json")
     private fun searchesFile(context: Context): File = File(storeDir(context), "searches.json")
     private fun homeFeedCacheFile(context: Context): File = File(storeDir(context), "home_feed_cache.json")
+    private fun musicFeedCacheFile(context: Context): File = File(storeDir(context), "music_feed_cache.json")
 
     data class CachedHomeFeed(
         val items: List<YtItem>,
@@ -254,7 +267,7 @@ object YouTubeStore {
         }
     }
 
-    // ---- Home Feed Disk Cache (instant 0ms open) ----
+    // ---- Home & Music Feed Disk Cache (instant 0ms open) ----
 
     @Synchronized
     fun saveHomeFeedCache(
@@ -263,6 +276,30 @@ object YouTubeStore {
         items: List<YtItem>,
         chips: List<YouTubeInnerTube.FeedChip>,
         continuationToken: String? = null
+    ) = saveFeedCache(homeFeedCacheFile(context), accountKey, items, chips, continuationToken)
+
+    @Synchronized
+    fun loadHomeFeedCache(context: Context, accountKey: String): CachedHomeFeed? =
+        loadFeedCache(homeFeedCacheFile(context), accountKey)
+
+    @Synchronized
+    fun saveMusicFeedCache(
+        context: Context,
+        accountKey: String,
+        items: List<YtItem>,
+        continuationToken: String? = null
+    ) = saveFeedCache(musicFeedCacheFile(context), accountKey, items, emptyList(), continuationToken)
+
+    @Synchronized
+    fun loadMusicFeedCache(context: Context, accountKey: String): CachedHomeFeed? =
+        loadFeedCache(musicFeedCacheFile(context), accountKey)
+
+    private fun saveFeedCache(
+        file: File,
+        accountKey: String,
+        items: List<YtItem>,
+        chips: List<YouTubeInnerTube.FeedChip>,
+        continuationToken: String?
     ) {
         if (items.isEmpty()) return
         try {
@@ -289,14 +326,12 @@ object YouTubeStore {
                 }
                 put("chips", chipsArr)
             }
-            homeFeedCacheFile(context).writeText(root.toString())
+            file.writeText(root.toString())
         } catch (_: Exception) {
         }
     }
 
-    @Synchronized
-    fun loadHomeFeedCache(context: Context, accountKey: String): CachedHomeFeed? {
-        val file = homeFeedCacheFile(context)
+    private fun loadFeedCache(file: File, accountKey: String): CachedHomeFeed? {
         if (!file.isFile) return null
         return try {
             val root = JSONObject(file.readText())

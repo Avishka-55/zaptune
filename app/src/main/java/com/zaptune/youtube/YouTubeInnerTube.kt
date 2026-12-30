@@ -442,6 +442,38 @@ object YouTubeInnerTube {
         return FeedPage(items = collected.filter { !it.isPlaylist }, continuationToken = next)
     }
 
+    /**
+     * Fetches one page of the signed-in user's cross-device YouTube watch
+     * history (`FEhistory`) with continuation paging.
+     */
+    fun fetchWatchHistoryPage(
+        context: Context,
+        continuationToken: String? = null
+    ): FeedPage {
+        val authHeaders = WebViewCookieSync.buildYouTubeAuthHeaders(context)
+            ?: return FeedPage(emptyList(), null)
+        val cfg = YouTubeSessionConfig.ensureWebConfig()
+        val body = JSONObject().apply {
+            put("context", webContext(cfg))
+            if (!continuationToken.isNullOrBlank()) {
+                put("continuation", continuationToken)
+            } else {
+                put("browseId", "FEhistory")
+            }
+        }
+        val root = postInnerTube(
+            url = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false",
+            body = body,
+            authHeaders = authHeaders,
+            webConfig = cfg
+        ) ?: return FeedPage(emptyList(), null)
+
+        val collected = mutableListOf<YtItem>()
+        collectItems(root, collected, seen = mutableSetOf())
+        val next = findFeedContinuationToken(root)?.takeIf { it != continuationToken }
+        return FeedPage(items = collected.filter { !it.isPlaylist }, continuationToken = next)
+    }
+
     /** Signed-in "Liked videos" list (`VLLL`) with continuation paging. */
     fun fetchLikedVideosPage(context: Context, continuationToken: String? = null): FeedPage =
         fetchAccountListPage(context, "VLLL", continuationToken, videosOnly = true)
