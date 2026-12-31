@@ -1110,28 +1110,45 @@ object DownloadSheetHelper {
             // Video section
             val videoOptions = mutableListOf<FormatOption>()
             val resolvedHeights = info?.availableHeights().orEmpty()
+            var hasResolvedVideoSizes = false
             if (resolvedHeights.isNotEmpty() && info != null) {
-                resolvedHeights.forEach { h ->
+                val resolvedVideoCards = resolvedHeights.map { h ->
                     val bytes = info.estimatedVideoSizeBytes(h)
+                    if (bytes > 0L) hasResolvedVideoSizes = true
                     val badge = when {
                         h >= 2160 -> "4K"
                         h >= 1440 -> "2K"
                         h >= 720 -> "HD"
                         else -> "MP4"
                     }
+                    FormatOption(
+                        id = "video_$h",
+                        title = "${h}p",
+                        badge = badge,
+                        sizeText = formatSize(bytes, fallback = "MP4"),
+                        audioOnly = false,
+                        audioFormat = null,
+                        maxHeight = h,
+                        modeLabel = "${h}p"
+                    )
+                }
+                // For external platforms (FB, Instagram, TikTok, etc.) where exact sizes
+                // aren't reported, lead with Best Quality so users never pick a missing cap.
+                if (externalUrl != null && !hasResolvedVideoSizes) {
                     videoOptions.add(
                         FormatOption(
-                            id = "video_$h",
-                            title = "${h}p",
-                            badge = badge,
-                            sizeText = formatSize(bytes, fallback = "MP4"),
+                            id = "video_0",
+                            title = "Best Quality",
+                            badge = "AUTO",
+                            sizeText = "Auto",
                             audioOnly = false,
                             audioFormat = null,
-                            maxHeight = h,
-                            modeLabel = "${h}p"
+                            maxHeight = null,
+                            modeLabel = "Best"
                         )
                     )
                 }
+                videoOptions.addAll(resolvedVideoCards)
             } else {
                 listOf(
                     null to ("Best Quality" to "AUTO"),
@@ -1156,9 +1173,15 @@ object DownloadSheetHelper {
             }
             addSection("🎬 Video", videoOptions)
 
-            // Pick smart default matching user's last preference
+            // Pick smart default:
+            // - If resolutions/sizes aren't available (common on FB, Instagram, X, etc.),
+            //   default to Best Quality so we never ask for a missing resolution.
+            // - On YouTube (and external posts with real resolved sizes), honor user preference.
+            val bestQualityOption = videoOptions.firstOrNull { it.maxHeight == null }
             val defaultChoice = if (prefs.audioOnly) {
                 musicOptions.firstOrNull { it.audioFormat == savedAudioFormat } ?: musicOptions.first()
+            } else if (bestQualityOption != null && (resolvedHeights.isEmpty() || (externalUrl != null && !hasResolvedVideoSizes))) {
+                bestQualityOption
             } else {
                 val prefHeight = when (prefs.qualityPos) {
                     1 -> 1080
@@ -1285,7 +1308,7 @@ object DownloadSheetHelper {
             DownloadPrefs.save(
                 context,
                 DownloadPrefs.Choices(
-                    qualityPos = if (chosen.audioOnly) prefs.qualityPos else mappedQualityPos,
+                    qualityPos = if (chosen.audioOnly || externalUrl != null) prefs.qualityPos else mappedQualityPos,
                     audioOnly = chosen.audioOnly,
                     playlistPos = if (item.isPlaylist) selectedPlaylistPos + 1 else prefs.playlistPos
                 )
@@ -1406,7 +1429,20 @@ object DownloadSheetHelper {
                     if (dismissed) return@post
                     loadingRow.visibility = View.GONE
                     if (resolved != null) {
-                        renderOptions(info = resolved)
+                        val hasSizes = resolved.availableHeights().any {
+                            resolved.estimatedVideoSizeBytes(it) > 0L
+                        }
+                        val sizeNote = if (!hasSizes) {
+                            "$platformName didn't report file sizes — Best Quality is selected."
+                        } else {
+                            null
+                        }
+                        renderOptions(info = resolved, fallbackNote = sizeNote)
+                    } else {
+                        renderOptions(
+                            info = null,
+                            fallbackNote = "$platformName sizes unavailable — Best Quality is selected."
+                        )
                     }
                 }
             }
@@ -1556,7 +1592,7 @@ object DownloadSheetHelper {
                 pythonLibDir = RuntimePaths.pythonLibDir(context),
                 pythonPathDir = RuntimePaths.ytDlpBundleDir(context)
             )
-            val (raw, _) = runner.extractInfoJson(url, timeoutSec = 12L)
+            val (raw, _) = runner.extractInfoJson(url, timeoutSec = 18L)
             if (raw.isNullOrBlank()) return null
 
             val root = JSONObject(raw)
