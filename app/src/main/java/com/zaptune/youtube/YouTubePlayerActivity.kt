@@ -1048,9 +1048,27 @@ class YouTubePlayerActivity : AppCompatActivity() {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(ContextCompat.getColor(this@YouTubePlayerActivity, R.color.zaptune_bg))
-            setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadii = floatArrayOf(18 * dp, 18 * dp, 18 * dp, 18 * dp, 0f, 0f, 0f, 0f)
+                setColor(ContextCompat.getColor(this@YouTubePlayerActivity, R.color.zaptune_nav))
+            }
+            setPadding((14 * dp).toInt(), (10 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
         }
+
+        // Top drag handle pill (matches regular Comments bottom sheet)
+        root.addView(
+            View(this).apply {
+                layoutParams = LinearLayout.LayoutParams((36 * dp).toInt(), (4 * dp).toInt()).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = (10 * dp).toInt()
+                }
+                background = GradientDrawable().apply {
+                    cornerRadius = 2 * dp
+                    setColor(0x55FFFFFF)
+                }
+            }
+        )
 
         // Header
         val header = LinearLayout(this).apply {
@@ -1418,10 +1436,25 @@ class YouTubePlayerActivity : AppCompatActivity() {
 
         dialog.setContentView(root)
         dialog.window?.let { win ->
-            win.setBackgroundDrawableResource(android.R.color.transparent)
+            win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            win.setGravity(Gravity.BOTTOM)
+            win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            win.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
             val dm = resources.displayMetrics
-            win.setLayout((dm.widthPixels * 0.94f).toInt(), (dm.heightPixels * 0.78f).toInt())
-            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            val loc = IntArray(2)
+            playerContainer.getLocationOnScreen(loc)
+            val playerBottom = loc[1] + playerContainer.height
+            val remaining = if (playerContainer.height > 0 && playerBottom in 1 until dm.heightPixels) {
+                dm.heightPixels - playerBottom
+            } else {
+                (dm.heightPixels * 0.62f).toInt()
+            }
+            val sheetHeight = remaining.coerceIn(
+                (dm.heightPixels * 0.42f).toInt(),
+                (dm.heightPixels * 0.78f).toInt()
+            )
+            win.setLayout(WindowManager.LayoutParams.MATCH_PARENT, sheetHeight)
+            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         dialog.show()
         schedulePoll(0L)
@@ -1429,16 +1462,43 @@ class YouTubePlayerActivity : AppCompatActivity() {
 
     private fun showCommentsDialog() {
         val state = YouTubePlaybackService.currentState
-        if (state.currentItem == null) return
+        val item = state.currentItem ?: return
         val eng = currentEngagement
         val liveTok = eng?.liveChatToken?.takeIf { it.isNotBlank() }
-        val isLiveVideo = state.streamInfo?.isLive == true || state.currentItem.isLive
+        val isLiveVideo = state.streamInfo?.isLive == true || item.isLive
         if (liveTok != null && (isLiveVideo || eng?.commentsToken.isNullOrBlank())) {
             showLiveChatDialog(liveTok, isReplay = eng?.isLiveChatReplay == true)
             return
         }
         val initialToken = eng?.commentsToken
         if (initialToken.isNullOrBlank()) {
+            if (isLiveVideo) {
+                Toast.makeText(this, "Checking live chat…", Toast.LENGTH_SHORT).show()
+                io.execute {
+                    val refreshed = YouTubeInnerTube.fetchWatchData(applicationContext, item.id).second
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (YouTubePlaybackService.currentState.currentItem?.id != item.id) return@runOnUiThread
+                        if (refreshed != null) {
+                            currentEngagement = refreshed
+                            updateEngagementChips(refreshed)
+                        }
+                        val retryLive = refreshed?.liveChatToken?.takeIf { it.isNotBlank() }
+                        val retryComments = refreshed?.commentsToken?.takeIf { it.isNotBlank() }
+                        when {
+                            retryLive != null -> showLiveChatDialog(retryLive, isReplay = refreshed.isLiveChatReplay)
+                            retryComments != null -> showCommentsDialog()
+                            else -> AlertDialog.Builder(this)
+                                .setTitle("Live Chat")
+                                .setMessage("Live chat is disabled or unavailable for this stream. Open it in Ad-Free YouTube Web?")
+                                .setPositiveButton("Open in YouTube Web") { _, _ -> openCurrentVideoInWeb() }
+                                .setNegativeButton("Close", null)
+                                .show()
+                        }
+                    }
+                }
+                return
+            }
             AlertDialog.Builder(this)
                 .setTitle("Comments")
                 .setMessage("Comments aren't available for this video yet. Open it in Ad-Free YouTube Web to read and post comments?")

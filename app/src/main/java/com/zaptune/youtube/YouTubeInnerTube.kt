@@ -1624,13 +1624,24 @@ object YouTubeInnerTube {
                 sb.append(t)
             } else {
                 val emoji = r.optJSONObject("emoji")
+                val isCustom = emoji?.optBoolean("isCustomEmoji", false) == true
+                val emojiId = emoji?.optString("emojiId").orEmpty()
                 val shortcut = emoji?.optJSONArray("shortcuts")?.optString(0).orEmpty()
                 val label = emoji?.optJSONObject("image")
                     ?.optJSONObject("accessibility")
                     ?.optJSONObject("accessibilityData")
                     ?.optString("label").orEmpty()
-                val fallback = shortcut.ifBlank { label }
-                if (fallback.isNotBlank()) sb.append(fallback)
+                // Standard YouTube emojis put the real Unicode character in emojiId
+                // (e.g. "😂") and ":face_with_tears_of_joy:" in shortcuts[0].
+                val isUnicodeEmoji = !isCustom && emojiId.isNotBlank() &&
+                    !emojiId.startsWith("UC") && !emojiId.contains("/") && emojiId.length <= 16
+                val out = when {
+                    isUnicodeEmoji -> emojiId
+                    shortcut.isNotBlank() -> shortcut
+                    label.isNotBlank() -> label
+                    else -> ""
+                }
+                if (out.isNotBlank()) sb.append(out)
             }
         }
         return sb.toString().trim()
@@ -4600,8 +4611,9 @@ object YouTubeInnerTube {
                     }
                     if (node.has("engagementPanelSectionListRenderer")) {
                         val panel = node.optJSONObject("engagementPanelSectionListRenderer")
-                        if (panel?.optString("panelIdentifier") == "engagement-panel-comments-section") {
-                            val hdr = panel.optJSONObject("header")
+                        val panelId = panel?.optString("panelIdentifier").orEmpty()
+                        if (panelId == "engagement-panel-comments-section") {
+                            val hdr = panel?.optJSONObject("header")
                                 ?.optJSONObject("engagementPanelTitleHeaderRenderer")
                             val c = extractText(hdr?.optJSONObject("contextualInfo"))
                             if (c.isNotBlank() && commentCount.isBlank()) commentCount = c
@@ -4609,6 +4621,15 @@ object YouTubeInnerTube {
                             if (!token.isNullOrBlank() && commentsToken == null) commentsToken = token
                             if (commentSortOptions.isEmpty()) {
                                 commentSortOptions = extractCommentSortOptions(panel)
+                            }
+                        } else if (panel != null && liveChatToken == null && panelId.contains("live-chat", ignoreCase = true)) {
+                            val panelTok = findContinuationToken(panel)
+                                ?: findLiveChatContinuationIn(panel)
+                            if (!panelTok.isNullOrBlank()) {
+                                liveChatToken = panelTok
+                                if (panel.toString().contains("liveChatReplayContinuationData")) {
+                                    isLiveChatReplay = true
+                                }
                             }
                         }
                     }
@@ -4645,6 +4666,36 @@ object YouTubeInnerTube {
             liveChatToken = liveChatToken,
             isLiveChatReplay = isLiveChatReplay
         )
+    }
+
+    private fun findLiveChatContinuationIn(node: Any?): String? {
+        when (node) {
+            is JSONObject -> {
+                for (k in listOf(
+                    "reloadContinuationData",
+                    "invalidationContinuationData",
+                    "timedContinuationData",
+                    "liveChatReplayContinuationData"
+                )) {
+                    val tok = node.optJSONObject(k)?.optString("continuation")?.takeIf { it.isNotBlank() }
+                    if (tok != null) return tok
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    if (k in AD_KEYS) continue
+                    val found = findLiveChatContinuationIn(node.opt(k))
+                    if (found != null) return found
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    val found = findLiveChatContinuationIn(node.opt(i))
+                    if (found != null) return found
+                }
+            }
+        }
+        return null
     }
 
     private fun extractCommentSortOptions(node: Any?): List<CommentSortOption> {
