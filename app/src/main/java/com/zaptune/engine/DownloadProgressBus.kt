@@ -63,6 +63,9 @@ object DownloadProgressBus {
             t.equals("TikTok Video", ignoreCase = true) ||
             t.equals("Instagram Video", ignoreCase = true) ||
             t.equals("Instagram Reel", ignoreCase = true) ||
+            t.equals("Instagram Post", ignoreCase = true) ||
+            t.equals("Instagram Photo", ignoreCase = true) ||
+            t.equals("Instagram Carousel", ignoreCase = true) ||
             t.equals("X Video", ignoreCase = true) ||
             t.equals("Video", ignoreCase = true) ||
             t.equals("Playlist", ignoreCase = true)

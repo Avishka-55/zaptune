@@ -204,11 +204,16 @@ class SitesActivity : AppCompatActivity() {
             }
         }
 
+        val isInstagram = platformName.equals("Instagram", ignoreCase = true)
         sheet.addView(
             buildMethodCard(
                 badge = "↗",
                 title = "Share directly (Fastest)",
-                detail = "Open any video in $platformName → tap Share → pick ZapTune to download HD video or MP3 audio.",
+                detail = if (isInstagram) {
+                    "Open any Reel, video, or public photo/carousel in Instagram → tap Share → pick ZapTune (pick slides or Save All)."
+                } else {
+                    "Open any video in $platformName → tap Share → pick ZapTune to download HD video or MP3 audio."
+                },
                 accented = true
             )
         )
@@ -216,7 +221,11 @@ class SitesActivity : AppCompatActivity() {
             buildMethodCard(
                 badge = "📋",
                 title = "Copy & Paste link",
-                detail = "Tap Copy Link in $platformName, then paste it into ZapTune's Search bar on the Home screen.",
+                detail = if (isInstagram) {
+                    "Copy any public post or Reel link in Instagram, then paste it into ZapTune's Search bar."
+                } else {
+                    "Tap Copy Link in $platformName, then paste it into ZapTune's Search bar on the Home screen."
+                },
                 accented = false
             )
         )

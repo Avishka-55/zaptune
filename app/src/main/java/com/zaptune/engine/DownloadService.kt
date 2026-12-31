@@ -48,6 +48,12 @@ class DownloadService : Service() {
      * failed the other one with "read interrupted". Each URL now has
      * its own session, and cancel/pause address it by URL.
      */
+    data class MediaBatchItem(
+        val mediaUrl: String,
+        val fileName: String,
+        val isVideo: Boolean = false
+    )
+
     private class Session(
         val url: String,
         val outputTemplate: String,
@@ -60,10 +66,14 @@ class DownloadService : Service() {
         var fastDownloader: FastYouTubeDownloader? = null
 
         @Volatile
+        var activeHttpCall: okhttp3.Call? = null
+
+        @Volatile
         var isQueued: Boolean = false
 
         fun cancelActive() {
             fastDownloader?.cancel()
+            activeHttpCall?.cancel()
             runner?.cancel()
         }
 
@@ -427,7 +437,7 @@ class DownloadService : Service() {
                 pauseReasons.remove(url)
                 clearSavedParams(this, url)
                 val session = sessions[url]
-                if (session != null && (session.runner != null || session.fastDownloader != null || session.isQueued)) {
+                if (session != null && (session.runner != null || session.fastDownloader != null || session.activeHttpCall != null || session.isQueued)) {
                     session.cancelActive()
                     wakeSlotWaiters()
                 } else {
@@ -441,7 +451,7 @@ class DownloadService : Service() {
             val url = safeIntent.getStringExtra(EXTRA_URL)
                 ?: return START_NOT_STICKY
             val session = sessions[url] ?: return START_NOT_STICKY
-            if (session.runner == null && session.fastDownloader == null && !session.isQueued) {
+            if (session.runner == null && session.fastDownloader == null && session.activeHttpCall == null && !session.isQueued) {
                 return START_NOT_STICKY
             }
             pausedUrls.add(url)
@@ -462,6 +472,19 @@ class DownloadService : Service() {
                 ).show()
                 return START_NOT_STICKY
             }
+            if (!params.mediaBatchJson.isNullOrBlank()) {
+                val items = decodeMediaBatch(params.mediaBatchJson)
+                if (items.isEmpty()) {
+                    Toast.makeText(
+                        this,
+                        "Start the download again from the link",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return START_NOT_STICKY
+                }
+                startMediaBatchDownload(this, url, items, params.subfolder)
+                return START_NOT_STICKY
+            }
             startDownload(
                 this, url, params.outputTemplate, params.audioOnly,
                 params.maxHeight, params.playlistMode,
@@ -471,8 +494,12 @@ class DownloadService : Service() {
             return START_NOT_STICKY
         }
         val url = safeIntent.getStringExtra(EXTRA_URL) ?: return START_NOT_STICKY
+        val mediaBatchJson = safeIntent.getStringExtra(EXTRA_MEDIA_BATCH_JSON)
+            ?.takeIf { it.isNotBlank() }
+        val targetSubfolderOverride = safeIntent.getStringExtra(EXTRA_SUBFOLDER)
+            ?.takeIf { it.isNotBlank() }
         val outputTemplate = safeIntent.getStringExtra(EXTRA_OUTPUT)
-            ?: return START_NOT_STICKY
+            ?: if (mediaBatchJson != null) "media_batch" else return START_NOT_STICKY
         val audioOnly = safeIntent.getBooleanExtra(EXTRA_AUDIO_ONLY, false)
         val maxHeight =
             if (safeIntent.hasExtra(EXTRA_MAX_HEIGHT)) {
@@ -501,7 +528,10 @@ class DownloadService : Service() {
         logsByUrl.remove(url)
         val session = Session(url, outputTemplate, audioOnly)
         sessions[url] = session
-        val params = DownloadParams(outputTemplate, audioOnly, maxHeight, playlistMode, selectedVideoIds, audioTrackId)
+        val params = DownloadParams(
+            outputTemplate, audioOnly, maxHeight, playlistMode,
+            selectedVideoIds, audioTrackId, mediaBatchJson, targetSubfolderOverride
+        )
         paramsByUrl[url] = params
         saveParams(this, url, params)
         // The network this download starts on: a switch away from it
@@ -564,6 +594,17 @@ class DownloadService : Service() {
                 return@Thread
             }
             try {
+                // ---- Tier 0: Direct Media Batch (Instagram photos & mixed carousels) ----
+                // Downloads original highest-res bytes straight via OkHttp into
+                // Downloads/ZapTune/<subfolder> without needing Python or yt-dlp.
+                if (mediaBatchJson != null) {
+                    val items = decodeMediaBatch(mediaBatchJson)
+                    val subfolder = targetSubfolderOverride
+                        ?: MediaStorePublisher.platformFolderForUrl(url)
+                    downloadMediaBatch(session, items, subfolder)
+                    return@Thread
+                }
+
                 if (!RuntimeExtractor.extractIfNeeded(this, RUNTIME_VERSION)) {
                     updateNotification("Runtime setup failed", null)
                     DownloadProgressBus.post(
@@ -946,6 +987,252 @@ class DownloadService : Service() {
         return START_NOT_STICKY
     }
 
+    /**
+     * Direct OkHttp batch downloader for Instagram images and mixed carousels.
+     * Saves original highest-resolution files into `Downloads/ZapTune/[subfolder]`
+     * with zero re-compression, full pause/cancel support, and live progress.
+     */
+    private fun downloadMediaBatch(
+        session: Session,
+        items: List<MediaBatchItem>,
+        subfolder: String
+    ) {
+        val url = session.url
+        if (items.isEmpty()) {
+            activeUrls.remove(url)
+            sessions.remove(url)
+            clearSavedParams(this, url)
+            updateNotification("Download failed (no items)", null)
+            DownloadProgressBus.post(
+                DownloadProgressBus.State(
+                    url, null, DownloadProgressBus.Status.FAILED,
+                    "No media items to download."
+                )
+            )
+            stopIfIdle()
+            return
+        }
+
+        val stagingDir = RuntimePaths.stagingDirFor(this, url).apply { mkdirs() }
+        val logBuf = StringBuilder()
+        var lastError = ""
+        val client = com.zaptune.youtube.YouTubeSessionConfig.anonymousOkHttpClient
+        val total = items.size
+
+        try {
+            for ((idx, item) in items.withIndex()) {
+                if (pausedUrls.contains(url) || cancelledUrls.contains(url)) {
+                    break
+                }
+                val itemLabel = if (total > 1) "Item ${idx + 1} of $total" else null
+                val destFile = File(stagingDir, item.fileName)
+                val partFile = File(stagingDir, "${item.fileName}.part")
+                val doneMarker = File(stagingDir, "${item.fileName}.done")
+
+                if (doneMarker.isFile) {
+                    session.publishedPaths.add(destFile.absolutePath)
+                    val pct = ((idx + 1).toFloat() / total) * 100f
+                    DownloadProgressBus.post(
+                        DownloadProgressBus.State(
+                            url, pct, DownloadProgressBus.Status.DOWNLOADING,
+                            item = itemLabel
+                        )
+                    )
+                    continue
+                }
+
+                if (destFile.isFile && destFile.length() > 0L) {
+                    if (publishBatchFile(session, destFile, subfolder)) {
+                        runCatching { doneMarker.writeText("ok") }
+                        runCatching { destFile.delete() }
+                        val pct = ((idx + 1).toFloat() / total) * 100f
+                        DownloadProgressBus.post(
+                            DownloadProgressBus.State(
+                                url, pct, DownloadProgressBus.Status.DOWNLOADING,
+                                item = itemLabel
+                            )
+                        )
+                        continue
+                    }
+                }
+
+                val req = okhttp3.Request.Builder()
+                    .url(item.mediaUrl)
+                    .header("User-Agent", InstagramMediaExtractor.USER_AGENT)
+                    .header("Referer", "https://www.instagram.com/")
+                    .header("Accept", if (item.isVideo) "video/*,*/*;q=0.8" else "image/avif,image/webp,image/png,image/*;q=0.8,*/*;q=0.5")
+                    .build()
+                val call = client.newCall(req)
+                session.activeHttpCall = call
+                try {
+                    call.execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            lastError = "HTTP ${resp.code} while downloading ${item.fileName}"
+                            logBuf.append(lastError).append('\n')
+                            return@use
+                        }
+                        val body = resp.body
+                        if (body == null) {
+                            lastError = "Empty response for ${item.fileName}"
+                            logBuf.append(lastError).append('\n')
+                            return@use
+                        }
+                        val contentLength = body.contentLength()
+                        val startNs = System.nanoTime()
+                        var downloaded = 0L
+                        var lastUiMs = 0L
+                        val buf = ByteArray(16 * 1024)
+                        partFile.outputStream().use { out ->
+                            body.byteStream().use { input ->
+                                while (true) {
+                                    if (pausedUrls.contains(url) || cancelledUrls.contains(url)) {
+                                        break
+                                    }
+                                    val read = input.read(buf)
+                                    if (read == -1) break
+                                    out.write(buf, 0, read)
+                                    downloaded += read
+                                    val nowMs = System.currentTimeMillis()
+                                    if (nowMs - lastUiMs >= 150L) {
+                                        lastUiMs = nowMs
+                                        val itemFrac = if (contentLength > 0L) {
+                                            (downloaded.toFloat() / contentLength).coerceIn(0f, 1f)
+                                        } else {
+                                            0.5f
+                                        }
+                                        val pct = ((idx + itemFrac) / total) * 100f
+                                        val elapsedSec = ((System.nanoTime() - startNs) / 1e9).coerceAtLeast(0.05)
+                                        val kbPerSec = (downloaded / 1024.0) / elapsedSec
+                                        val detail = if (kbPerSec >= 1024.0) {
+                                            "%.1f MB/s".format(kbPerSec / 1024.0)
+                                        } else {
+                                            "%.0f KB/s".format(kbPerSec)
+                                        }
+                                        updateNotification(
+                                            "Downloading… %.0f%%".format(pct) + (itemLabel?.let { " · $it" } ?: ""),
+                                            pct.toInt()
+                                        )
+                                        DownloadProgressBus.post(
+                                            DownloadProgressBus.State(
+                                                url, pct, DownloadProgressBus.Status.DOWNLOADING,
+                                                detail = detail,
+                                                item = itemLabel
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (!pausedUrls.contains(url) && !cancelledUrls.contains(url) && partFile.isFile && partFile.length() > 0L) {
+                            if (destFile.exists()) destFile.delete()
+                            partFile.renameTo(destFile)
+                            if (publishBatchFile(session, destFile, subfolder)) {
+                                runCatching { doneMarker.writeText("ok") }
+                                runCatching { destFile.delete() }
+                                logBuf.append("Saved ").append(item.fileName).append('\n')
+                            } else {
+                                lastError = "Couldn't save ${item.fileName} to Downloads"
+                                logBuf.append(lastError).append('\n')
+                            }
+                        } else if (partFile.exists() && cancelledUrls.contains(url)) {
+                            partFile.delete()
+                        }
+                    }
+                } catch (e: Exception) {
+                    if (!pausedUrls.contains(url) && !cancelledUrls.contains(url)) {
+                        lastError = e.message ?: "Network error"
+                        logBuf.append(item.fileName).append(": ").append(lastError).append('\n')
+                    }
+                } finally {
+                    session.activeHttpCall = null
+                }
+
+                val pctDone = ((idx + 1).toFloat() / total) * 100f
+                if (!pausedUrls.contains(url) && !cancelledUrls.contains(url)) {
+                    DownloadProgressBus.post(
+                        DownloadProgressBus.State(
+                            url, pctDone, DownloadProgressBus.Status.DOWNLOADING,
+                            item = itemLabel
+                        )
+                    )
+                }
+            }
+        } finally {
+            if (logBuf.isNotEmpty()) {
+                logsByUrl[url] = logBuf.toString()
+            }
+        }
+
+        activeUrls.remove(url)
+        sessions.remove(url)
+        when {
+            pausedUrls.remove(url) -> {
+                val reason = pauseReasons.remove(url)
+                updateNotification("Download paused", null)
+                DownloadProgressBus.post(
+                    DownloadProgressBus.State(url, null, DownloadProgressBus.Status.PAUSED, reason)
+                )
+            }
+            cancelledUrls.remove(url) -> {
+                stagingDir.deleteRecursively()
+                clearSavedParams(this, url)
+                updateNotification("Download cancelled", null)
+                DownloadProgressBus.post(
+                    DownloadProgressBus.State(url, null, DownloadProgressBus.Status.FAILED, "Cancelled")
+                )
+            }
+            session.publishedPaths.isNotEmpty() -> {
+                stagingDir.deleteRecursively()
+                clearSavedParams(this, url)
+                val savedCount = session.publishedPaths.size
+                val summary = if (savedCount == total) {
+                    "Download complete"
+                } else {
+                    "Saved $savedCount of $total items"
+                }
+                updateNotification(summary, null)
+                DownloadProgressBus.post(
+                    DownloadProgressBus.State(
+                        url,
+                        100f,
+                        DownloadProgressBus.Status.COMPLETE,
+                        detail = if (savedCount < total) "Saved $savedCount of $total items" else null,
+                        output = session.publishedRelPaths.lastOrNull()
+                    )
+                )
+            }
+            else -> {
+                stagingDir.deleteRecursively()
+                updateNotification("Download failed", null)
+                DownloadProgressBus.post(
+                    DownloadProgressBus.State(
+                        url, null, DownloadProgressBus.Status.FAILED,
+                        lastError.ifBlank { "Couldn't download media. Instagram link may have expired — try again." }
+                    )
+                )
+            }
+        }
+        stopIfIdle()
+    }
+
+    private fun publishBatchFile(session: Session, file: File, subfolder: String): Boolean {
+        synchronized(session) {
+            if (session.publishedPaths.contains(file.absolutePath)) return true
+            val uri = MediaStorePublisher.publish(this, file, file.name, subfolder)
+            if (uri != null) {
+                session.publishedPaths.add(file.absolutePath)
+                if (uri.scheme == "content") {
+                    session.publishedRelPaths.add(uri.toString())
+                } else {
+                    val safeFolder = MediaStorePublisher.sanitizeSubfolder(subfolder)
+                    session.publishedRelPaths.add("$safeFolder/${file.name}")
+                }
+                return true
+            }
+            return false
+        }
+    }
+
     private fun notificationManager(): NotificationManager {
         return getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     }
@@ -999,9 +1286,43 @@ class DownloadService : Service() {
         private const val EXTRA_PLAYLIST_MODE = "com.zaptune.engine.extra.PLAYLIST_MODE"
         private const val EXTRA_SELECTED_IDS = "com.zaptune.engine.extra.SELECTED_IDS"
         private const val EXTRA_AUDIO_TRACK_ID = "com.zaptune.engine.extra.AUDIO_TRACK_ID"
+        private const val EXTRA_MEDIA_BATCH_JSON = "com.zaptune.engine.extra.MEDIA_BATCH_JSON"
+        private const val EXTRA_SUBFOLDER = "com.zaptune.engine.extra.SUBFOLDER"
         private const val ACTION_CANCEL = "com.zaptune.engine.action.CANCEL"
         private const val ACTION_PAUSE = "com.zaptune.engine.action.PAUSE"
         private const val ACTION_RESUME = "com.zaptune.engine.action.RESUME"
+
+        private fun encodeMediaBatch(items: List<MediaBatchItem>): String {
+            val arr = org.json.JSONArray()
+            items.forEach { item ->
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("url", item.mediaUrl)
+                        put("name", item.fileName)
+                        put("video", item.isVideo)
+                    }
+                )
+            }
+            return arr.toString()
+        }
+
+        private fun decodeMediaBatch(json: String): List<MediaBatchItem> {
+            return try {
+                val arr = org.json.JSONArray(json)
+                val out = mutableListOf<MediaBatchItem>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val u = obj.optString("url")
+                    val n = obj.optString("name")
+                    if (u.startsWith("http") && n.isNotBlank()) {
+                        out.add(MediaBatchItem(u, n, obj.optBoolean("video", false)))
+                    }
+                }
+                out
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
 
         /**
          * Everything needed to restart a download exactly as it
@@ -1019,7 +1340,9 @@ class DownloadService : Service() {
             val maxHeight: Int?,
             val playlistMode: String,
             val selectedVideoIds: List<String>? = null,
-            val audioTrackId: String? = null
+            val audioTrackId: String? = null,
+            val mediaBatchJson: String? = null,
+            val subfolder: String? = null
         )
 
         private val paramsByUrl = mutableMapOf<String, DownloadParams>()
@@ -1034,7 +1357,9 @@ class DownloadService : Service() {
                     (p.maxHeight ?: 0).toString(),
                     p.playlistMode,
                     p.selectedVideoIds?.joinToString(",").orEmpty(),
-                    p.audioTrackId.orEmpty()
+                    p.audioTrackId.orEmpty(),
+                    p.mediaBatchJson?.replace("\n", " ").orEmpty(),
+                    p.subfolder?.replace("\n", " ").orEmpty()
                 ).joinToString("\n")
                 context.getSharedPreferences(PARAMS_PREFS, Context.MODE_PRIVATE)
                     .edit().putString(url, encoded).apply()
@@ -1051,13 +1376,17 @@ class DownloadService : Service() {
                 val selected = parts.getOrNull(4)?.split(",")?.filter { it.isNotBlank() }
                     ?.takeIf { it.isNotEmpty() }
                 val audioTrack = parts.getOrNull(5)?.takeIf { it.isNotBlank() }
+                val batchJson = parts.getOrNull(6)?.takeIf { it.isNotBlank() }
+                val subfolder = parts.getOrNull(7)?.takeIf { it.isNotBlank() }
                 DownloadParams(
                     outputTemplate = parts[0],
                     audioOnly = parts[1] == "true",
                     maxHeight = parts[2].toIntOrNull()?.takeIf { it > 0 },
                     playlistMode = parts[3],
                     selectedVideoIds = selected,
-                    audioTrackId = audioTrack
+                    audioTrackId = audioTrack,
+                    mediaBatchJson = batchJson,
+                    subfolder = subfolder
                 )
             } catch (_: Exception) {
                 null
@@ -1099,6 +1428,31 @@ class DownloadService : Service() {
                 }
                 if (!audioTrackId.isNullOrBlank()) {
                     putExtra(EXTRA_AUDIO_TRACK_ID, audioTrackId)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        /**
+         * Starts a direct OkHttp download for one or more Instagram photos (or
+         * mixed photo+video carousel slides) into `Downloads/ZapTune/[subfolder]`.
+         */
+        fun startMediaBatchDownload(
+            context: Context,
+            url: String,
+            items: List<MediaBatchItem>,
+            subfolder: String? = null
+        ) {
+            val intent = Intent(context, DownloadService::class.java).apply {
+                putExtra(EXTRA_URL, url)
+                putExtra(EXTRA_OUTPUT, "media_batch")
+                putExtra(EXTRA_MEDIA_BATCH_JSON, encodeMediaBatch(items))
+                if (!subfolder.isNullOrBlank()) {
+                    putExtra(EXTRA_SUBFOLDER, subfolder)
                 }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
