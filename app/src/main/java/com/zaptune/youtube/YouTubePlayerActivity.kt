@@ -40,6 +40,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -830,10 +831,20 @@ class YouTubePlayerActivity : AppCompatActivity() {
             ThumbnailLoader.load(avatarUrl, channelAvatar, targetWidthPx = 120)
         }
 
-        val commentCount = eng?.commentCount?.takeIf { it.isNotBlank() }
-        actionComments.text = if (commentCount != null) "💬 Comments · $commentCount" else "💬 Comments"
-        val teaser = eng?.topCommentPreview?.takeIf { it.isNotBlank() }
-        commentsPreview.text = teaser ?: "Tap to view comments"
+        val liveChatTok = eng?.liveChatToken?.takeIf { it.isNotBlank() }
+        val isLiveVideo = YouTubePlaybackService.currentState.streamInfo?.isLive == true ||
+            YouTubePlaybackService.currentState.currentItem?.isLive == true
+        val showLiveChat = liveChatTok != null && (isLiveVideo || eng?.commentsToken.isNullOrBlank())
+        if (showLiveChat) {
+            val replay = eng?.isLiveChatReplay == true
+            actionComments.text = if (replay) "💬 Chat Replay" else "💬 Live Chat"
+            commentsPreview.text = if (replay) "Tap to view live chat replay" else "Tap to join live chat"
+        } else {
+            val commentCount = eng?.commentCount?.takeIf { it.isNotBlank() }
+            actionComments.text = if (commentCount != null) "💬 Comments · $commentCount" else "💬 Comments"
+            val teaser = eng?.topCommentPreview?.takeIf { it.isNotBlank() }
+            commentsPreview.text = teaser ?: "Tap to view comments"
+        }
         refreshVideoMeta(YouTubePlaybackService.currentState)
     }
 
@@ -1024,9 +1035,409 @@ class YouTubePlayerActivity : AppCompatActivity() {
         return sb
     }
 
+    private fun showLiveChatDialog(initialToken: String, isReplay: Boolean) {
+        val dp = resources.displayMetrics.density
+        val colorText = ContextCompat.getColor(this, R.color.zaptune_text)
+        val colorSub = ContextCompat.getColor(this, R.color.zaptune_subtext)
+        val colorCard = ContextCompat.getColor(this, R.color.zaptune_card)
+        val colorSmallBtn = ContextCompat.getColor(this, R.color.zaptune_small_btn)
+        val accent = com.zaptune.ZapThemeManager.activeAccent(this)
+        val secondary = com.zaptune.ZapThemeManager.activeSecondaryAccent(this)
+
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(this@YouTubePlayerActivity, R.color.zaptune_bg))
+            setPadding((14 * dp).toInt(), (12 * dp).toInt(), (14 * dp).toInt(), (12 * dp).toInt())
+        }
+
+        // Header
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, (10 * dp).toInt())
+        }
+        val titleView = TextView(this).apply {
+            text = if (isReplay) "💬 Chat Replay" else "🔴 Live Chat"
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(colorText)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            textSize = 18f
+            setTextColor(colorSub)
+            setPadding((10 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt(), (4 * dp).toInt())
+            setOnClickListener { dialog.dismiss() }
+        }
+        header.addView(titleView)
+        header.addView(closeBtn)
+        root.addView(header)
+
+        val statusText = TextView(this).apply {
+            text = if (isReplay) "Loading chat replay…" else "Connecting to live chat…"
+            textSize = 12.5f
+            setTextColor(colorSub)
+            setPadding(0, (4 * dp).toInt(), 0, (8 * dp).toInt())
+        }
+        root.addView(statusText)
+
+        val messages = mutableListOf<YouTubeInnerTube.LiveChatMessage>()
+        val seenIds = HashSet<String>()
+        val maxMessages = 200
+
+        class ChatHolder(
+            val row: LinearLayout,
+            val avatar: ImageView,
+            val headerLine: TextView,
+            val badgeText: TextView,
+            val bodyText: TextView
+        ) : RecyclerView.ViewHolder(row)
+
+        val lm = LinearLayoutManager(this).apply { stackFromEnd = true }
+        val chatAdapter = object : RecyclerView.Adapter<ChatHolder>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ChatHolder {
+                val row = LinearLayout(parent.context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding((8 * dp).toInt(), (6 * dp).toInt(), (8 * dp).toInt(), (6 * dp).toInt())
+                    layoutParams = RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (4 * dp).toInt() }
+                }
+                val av = ImageView(parent.context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    layoutParams = LinearLayout.LayoutParams((28 * dp).toInt(), (28 * dp).toInt()).apply {
+                        marginEnd = (9 * dp).toInt()
+                        topMargin = (2 * dp).toInt()
+                    }
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(v: View, o: Outline) {
+                            o.setOval(0, 0, v.width, v.height)
+                        }
+                    }
+                    clipToOutline = true
+                }
+                val col = LinearLayout(parent.context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val topRow = LinearLayout(parent.context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+                val hdr = TextView(parent.context).apply {
+                    textSize = 11.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(colorSub)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                val badge = TextView(parent.context).apply {
+                    textSize = 10f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    setPadding((5 * dp).toInt(), (1 * dp).toInt(), (5 * dp).toInt(), (1 * dp).toInt())
+                    visibility = View.GONE
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = (6 * dp).toInt() }
+                }
+                topRow.addView(hdr)
+                topRow.addView(badge)
+                val body = TextView(parent.context).apply {
+                    textSize = 13f
+                    setTextColor(colorText)
+                    setPadding(0, (1 * dp).toInt(), 0, 0)
+                }
+                col.addView(topRow)
+                col.addView(body)
+                row.addView(av)
+                row.addView(col)
+                return ChatHolder(row, av, hdr, badge, body)
+            }
+
+            override fun onBindViewHolder(holder: ChatHolder, position: Int) {
+                val m = messages[position]
+                if (m.paidAmount.isNotBlank() || m.isMembership) {
+                    holder.row.background = GradientDrawable().apply {
+                        cornerRadius = 10f * dp
+                        setColor(if (m.paidAmount.isNotBlank()) Color.parseColor("#33F59E0B") else Color.parseColor("#2A10B981"))
+                    }
+                } else {
+                    holder.row.background = null
+                }
+                val prefix = when {
+                    m.isOwner -> "👑 "
+                    m.isModerator -> "🛡 "
+                    m.isVerified -> "✓ "
+                    else -> ""
+                }
+                holder.headerLine.text = buildString {
+                    append(prefix).append(m.author)
+                    if (m.timestamp.isNotBlank()) append("  ·  ").append(m.timestamp)
+                }
+                holder.headerLine.setTextColor(
+                    when {
+                        m.isOwner -> Color.parseColor("#FBBF24")
+                        m.isModerator -> Color.parseColor("#60A5FA")
+                        else -> colorSub
+                    }
+                )
+                if (m.paidAmount.isNotBlank()) {
+                    holder.badgeText.text = m.paidAmount
+                    holder.badgeText.background = GradientDrawable().apply {
+                        cornerRadius = 8f * dp
+                        setColor(Color.parseColor("#D97706"))
+                    }
+                    holder.badgeText.visibility = View.VISIBLE
+                } else if (m.isMembership) {
+                    holder.badgeText.text = "MEMBER"
+                    holder.badgeText.background = GradientDrawable().apply {
+                        cornerRadius = 8f * dp
+                        setColor(Color.parseColor("#059669"))
+                    }
+                    holder.badgeText.visibility = View.VISIBLE
+                } else {
+                    holder.badgeText.visibility = View.GONE
+                }
+                holder.bodyText.text = m.text
+                ThumbnailLoader.load(m.avatarUrl, holder.avatar, targetWidthPx = 64)
+            }
+
+            override fun getItemCount(): Int = messages.size
+        }
+
+        val listFrame = android.widget.FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f
+            )
+        }
+        val recycler = RecyclerView(this).apply {
+            layoutManager = lm
+            adapter = chatAdapter
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        val jumpLatestBtn = TextView(this).apply {
+            text = "↓ New messages"
+            textSize = 12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = com.zaptune.ZapThemeManager.makeAccentPillDrawable(dp, accent, secondary, 16f)
+            setPadding((14 * dp).toInt(), (7 * dp).toInt(), (14 * dp).toInt(), (7 * dp).toInt())
+            visibility = View.GONE
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+            ).apply { bottomMargin = (8 * dp).toInt() }
+            setOnClickListener {
+                visibility = View.GONE
+                if (messages.isNotEmpty()) recycler.scrollToPosition(messages.size - 1)
+            }
+        }
+        listFrame.addView(recycler)
+        listFrame.addView(jumpLatestBtn)
+        root.addView(listFrame)
+
+        recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                if (messages.isNotEmpty() && lm.findLastVisibleItemPosition() >= messages.size - 2) {
+                    jumpLatestBtn.visibility = View.GONE
+                }
+            }
+        })
+
+        var nextToken: String? = initialToken
+        var sendParams: String? = null
+        var closed = false
+        var pollRunnable: Runnable? = null
+
+        // Bottom compose bar (for active live streams)
+        if (!isReplay) {
+            val composeRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(0, (8 * dp).toInt(), 0, 0)
+            }
+            val input = EditText(this).apply {
+                hint = "Say something in live chat…"
+                textSize = 13.5f
+                maxLines = 2
+                setTextColor(colorText)
+                setHintTextColor(colorSub)
+                background = GradientDrawable().apply {
+                    cornerRadius = 18f * dp
+                    setColor(colorCard)
+                }
+                setPadding((14 * dp).toInt(), (9 * dp).toInt(), (14 * dp).toInt(), (9 * dp).toInt())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = (8 * dp).toInt()
+                }
+            }
+            val sendBtn = TextView(this).apply {
+                text = "Send"
+                textSize = 12.5f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                background = com.zaptune.ZapThemeManager.makeAccentPillDrawable(dp, accent, secondary, 18f)
+                setPadding((16 * dp).toInt(), (10 * dp).toInt(), (16 * dp).toInt(), (10 * dp).toInt())
+            }
+            sendBtn.setOnClickListener {
+                val txt = input.text?.toString()?.trim().orEmpty()
+                if (txt.isEmpty()) return@setOnClickListener
+                if (com.zaptune.engine.WebViewCookieSync.buildYouTubeAuthHeaders(this) == null) {
+                    Toast.makeText(this, "Sign in to YouTube (👤 on home screen) to chat", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val params = sendParams
+                if (params.isNullOrBlank()) {
+                    Toast.makeText(this, "Chat sending isn't available yet — wait a moment or check channel settings", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                sendBtn.isEnabled = false
+                sendBtn.alpha = 0.55f
+                io.execute {
+                    val (ok, msg) = YouTubeInnerTube.sendLiveChatMessage(applicationContext, params, txt)
+                    runOnUiThread {
+                        sendBtn.isEnabled = true
+                        sendBtn.alpha = 1f
+                        if (closed || isFinishing) return@runOnUiThread
+                        if (ok) {
+                            input.setText("")
+                            val tempId = "local-${System.currentTimeMillis()}"
+                            seenIds.add(tempId)
+                            messages.add(
+                                YouTubeInnerTube.LiveChatMessage(
+                                    id = tempId,
+                                    author = "You",
+                                    text = txt,
+                                    timestamp = "now"
+                                )
+                            )
+                            if (messages.size > maxMessages) {
+                                messages.removeAt(0)
+                                chatAdapter.notifyDataSetChanged()
+                            } else {
+                                chatAdapter.notifyItemInserted(messages.size - 1)
+                            }
+                            recycler.scrollToPosition(messages.size - 1)
+                        } else {
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            composeRow.addView(input)
+            composeRow.addView(sendBtn)
+            root.addView(composeRow)
+        } else {
+            val replayNote = TextView(this).apply {
+                text = "Chat replay is read-only"
+                textSize = 11.5f
+                setTextColor(colorSub)
+                gravity = android.view.Gravity.CENTER
+                background = GradientDrawable().apply {
+                    cornerRadius = 10f * dp
+                    setColor(colorSmallBtn)
+                }
+                setPadding(0, (7 * dp).toInt(), 0, (7 * dp).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (8 * dp).toInt() }
+            }
+            root.addView(replayNote)
+        }
+
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        fun schedulePoll(delayMs: Long) {
+            if (closed || isFinishing || isDestroyed) return
+            pollRunnable?.let { handler.removeCallbacks(it) }
+            val r = Runnable {
+                if (closed || isFinishing || isDestroyed) return@Runnable
+                val tok = nextToken ?: return@Runnable
+                io.execute {
+                    val page = YouTubeInnerTube.fetchLiveChatPage(applicationContext, tok, isReplay = isReplay)
+                    runOnUiThread {
+                        if (closed || isFinishing || isDestroyed) return@runOnUiThread
+                        if (!page.sendMessageParams.isNullOrBlank()) {
+                            sendParams = page.sendMessageParams
+                        }
+                        val wasNearBottom = messages.isEmpty() ||
+                            lm.findLastVisibleItemPosition() >= messages.size - 3
+                        val fresh = page.messages.filter { seenIds.add(it.id) }
+                        if (fresh.isNotEmpty()) {
+                            messages.addAll(fresh)
+                            if (messages.size > maxMessages) {
+                                val overflow = messages.size - maxMessages
+                                repeat(overflow) { messages.removeAt(0) }
+                                chatAdapter.notifyDataSetChanged()
+                            } else {
+                                chatAdapter.notifyItemRangeInserted(messages.size - fresh.size, fresh.size)
+                            }
+                            if (wasNearBottom) {
+                                recycler.scrollToPosition(messages.size - 1)
+                                jumpLatestBtn.visibility = View.GONE
+                            } else {
+                                jumpLatestBtn.visibility = View.VISIBLE
+                            }
+                        }
+                        statusText.visibility = if (messages.isEmpty()) View.VISIBLE else View.GONE
+                        if (messages.isEmpty()) {
+                            statusText.text = if (page.continuationToken.isNullOrBlank()) {
+                                "No live chat messages yet"
+                            } else {
+                                "Waiting for live chat messages…"
+                            }
+                        }
+                        nextToken = page.continuationToken
+                        if (!nextToken.isNullOrBlank()) {
+                            schedulePoll(page.timeoutMs)
+                        }
+                    }
+                }
+            }
+            pollRunnable = r
+            handler.postDelayed(r, delayMs)
+        }
+
+        dialog.setOnDismissListener {
+            closed = true
+            pollRunnable?.let { handler.removeCallbacks(it) }
+            pollRunnable = null
+        }
+
+        dialog.setContentView(root)
+        dialog.window?.let { win ->
+            win.setBackgroundDrawableResource(android.R.color.transparent)
+            val dm = resources.displayMetrics
+            win.setLayout((dm.widthPixels * 0.94f).toInt(), (dm.heightPixels * 0.78f).toInt())
+            win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+        dialog.show()
+        schedulePoll(0L)
+    }
+
     private fun showCommentsDialog() {
-        if (YouTubePlaybackService.currentState.currentItem == null) return
-        val initialToken = currentEngagement?.commentsToken
+        val state = YouTubePlaybackService.currentState
+        if (state.currentItem == null) return
+        val eng = currentEngagement
+        val liveTok = eng?.liveChatToken?.takeIf { it.isNotBlank() }
+        val isLiveVideo = state.streamInfo?.isLive == true || state.currentItem.isLive
+        if (liveTok != null && (isLiveVideo || eng?.commentsToken.isNullOrBlank())) {
+            showLiveChatDialog(liveTok, isReplay = eng?.isLiveChatReplay == true)
+            return
+        }
+        val initialToken = eng?.commentsToken
         if (initialToken.isNullOrBlank()) {
             AlertDialog.Builder(this)
                 .setTitle("Comments")

@@ -117,7 +117,30 @@ object YouTubeInnerTube {
         val topCommentPreview: String = "",
         val publishDate: String = "",
         val viewCount: String = "",
-        val commentSortOptions: List<CommentSortOption> = emptyList()
+        val commentSortOptions: List<CommentSortOption> = emptyList(),
+        val liveChatToken: String? = null,
+        val isLiveChatReplay: Boolean = false
+    )
+
+    data class LiveChatMessage(
+        val id: String,
+        val author: String,
+        val text: String,
+        val timestamp: String = "",
+        val avatarUrl: String = "",
+        val isOwner: Boolean = false,
+        val isModerator: Boolean = false,
+        val isVerified: Boolean = false,
+        val paidAmount: String = "",
+        val isMembership: Boolean = false
+    )
+
+    data class LiveChatPage(
+        val messages: List<LiveChatMessage>,
+        val continuationToken: String?,
+        val timeoutMs: Long = 3500L,
+        val sendMessageParams: String? = null,
+        val isReplay: Boolean = false
     )
 
     data class CommentsPage(
@@ -1452,6 +1475,216 @@ object YouTubeInnerTube {
     /** Fetches top comments for a video using its `/next` continuation token. */
     fun fetchComments(context: Context, continuationToken: String): List<YtComment> =
         fetchCommentsPaged(context, continuationToken).comments
+
+    /**
+     * Fetches one batch of YouTube Live Chat messages (live or chat replay)
+     * using `/youtubei/v1/live_chat/get_live_chat`.
+     */
+    fun fetchLiveChatPage(
+        context: Context,
+        continuationToken: String,
+        isReplay: Boolean = false
+    ): LiveChatPage {
+        val authHeaders = WebViewCookieSync.buildYouTubeAuthHeaders(context)
+        val cfg = YouTubeSessionConfig.ensureWebConfig()
+        val body = JSONObject().apply {
+            put("context", webContext(cfg))
+            put("continuation", continuationToken)
+        }
+        val endpoint = if (isReplay) "get_live_chat_replay" else "get_live_chat"
+        val root = postInnerTube(
+            url = "https://www.youtube.com/youtubei/v1/live_chat/$endpoint?prettyPrint=false",
+            body = body,
+            authHeaders = authHeaders,
+            webConfig = cfg,
+            callTimeoutMs = 10_000L
+        ) ?: return LiveChatPage(emptyList(), continuationToken, timeoutMs = 5000L, isReplay = isReplay)
+
+        val liveCont = root.optJSONObject("continuationContents")?.optJSONObject("liveChatContinuation")
+            ?: return LiveChatPage(emptyList(), null, timeoutMs = 5000L, isReplay = isReplay)
+
+        val messages = mutableListOf<LiveChatMessage>()
+        val actions = liveCont.optJSONArray("actions")
+        if (actions != null) {
+            for (i in 0 until actions.length()) {
+                val action = actions.optJSONObject(i) ?: continue
+                val item = action.optJSONObject("addChatItemAction")?.optJSONObject("item")
+                    ?: action.optJSONObject("replayChatItemAction")
+                        ?.optJSONArray("actions")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("addChatItemAction")
+                        ?.optJSONObject("item")
+                    ?: continue
+                parseLiveChatItem(item)?.let { messages.add(it) }
+            }
+        }
+
+        var nextToken: String? = null
+        var timeoutMs = 3500L
+        val conts = liveCont.optJSONArray("continuations")
+        if (conts != null) {
+            for (i in 0 until conts.length()) {
+                val cObj = conts.optJSONObject(i) ?: continue
+                val data = cObj.optJSONObject("invalidationContinuationData")
+                    ?: cObj.optJSONObject("timedContinuationData")
+                    ?: cObj.optJSONObject("liveChatReplayContinuationData")
+                    ?: cObj.optJSONObject("reloadContinuationData")
+                    ?: continue
+                val tok = data.optString("continuation").takeIf { it.isNotBlank() }
+                if (tok != null) {
+                    nextToken = tok
+                    val ms = data.optLong("timeoutMs", 0L)
+                    if (ms > 0L) timeoutMs = ms.coerceIn(2500L, 12_000L)
+                    break
+                }
+            }
+        }
+
+        val sendParams = findSendLiveChatParams(liveCont.optJSONObject("actionPanel"))
+        return LiveChatPage(
+            messages = messages,
+            continuationToken = nextToken,
+            timeoutMs = timeoutMs,
+            sendMessageParams = sendParams,
+            isReplay = isReplay
+        )
+    }
+
+    /** Sends a message to an active YouTube Live Chat as the signed-in user. */
+    fun sendLiveChatMessage(
+        context: Context,
+        sendParams: String,
+        text: String
+    ): Pair<Boolean, String> {
+        val authHeaders = WebViewCookieSync.buildYouTubeAuthHeaders(context)
+            ?: return false to "Sign in to YouTube first (👤 on the home screen)"
+        val cfg = YouTubeSessionConfig.ensureWebConfig()
+        val body = JSONObject().apply {
+            put("context", webContext(cfg))
+            put("params", sendParams)
+            put("clientMessageId", java.util.UUID.randomUUID().toString())
+            put("richMessage", JSONObject().apply {
+                put("textSegments", JSONArray().apply {
+                    put(JSONObject().apply { put("text", text) })
+                })
+            })
+        }
+        val root = postInnerTube(
+            url = "https://www.youtube.com/youtubei/v1/live_chat/send_message?prettyPrint=false",
+            body = body,
+            authHeaders = authHeaders,
+            webConfig = cfg,
+            callTimeoutMs = 10_000L
+        ) ?: return false to "Couldn't send — check your connection or sign in again"
+        root.optJSONObject("error")?.let {
+            return false to it.optString("message").ifBlank { "YouTube rejected the message" }
+        }
+        val actions = root.optJSONArray("actions")
+        if (actions != null && actions.length() > 0) {
+            return true to "Sent"
+        }
+        return false to "YouTube didn't confirm the message — chat may be in slow or subscriber-only mode"
+    }
+
+    private fun findSendLiveChatParams(node: Any?): String? {
+        when (node) {
+            is JSONObject -> {
+                if (node.has("sendLiveChatMessageEndpoint")) {
+                    val p = node.optJSONObject("sendLiveChatMessageEndpoint")
+                        ?.optString("params")
+                        ?.takeIf { it.isNotBlank() }
+                    if (p != null) return p
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val found = findSendLiveChatParams(node.opt(keys.next()))
+                    if (found != null) return found
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    val found = findSendLiveChatParams(node.opt(i))
+                    if (found != null) return found
+                }
+            }
+        }
+        return null
+    }
+
+    private fun extractLiveChatText(obj: JSONObject?): String {
+        if (obj == null) return ""
+        val simple = obj.optString("simpleText")
+        if (simple.isNotBlank()) return simple.trim()
+        val runs = obj.optJSONArray("runs") ?: return ""
+        val sb = StringBuilder()
+        for (i in 0 until runs.length()) {
+            val r = runs.optJSONObject(i) ?: continue
+            val t = r.optString("text")
+            if (t.isNotEmpty()) {
+                sb.append(t)
+            } else {
+                val emoji = r.optJSONObject("emoji")
+                val shortcut = emoji?.optJSONArray("shortcuts")?.optString(0).orEmpty()
+                val label = emoji?.optJSONObject("image")
+                    ?.optJSONObject("accessibility")
+                    ?.optJSONObject("accessibilityData")
+                    ?.optString("label").orEmpty()
+                val fallback = shortcut.ifBlank { label }
+                if (fallback.isNotBlank()) sb.append(fallback)
+            }
+        }
+        return sb.toString().trim()
+    }
+
+    private fun parseLiveChatItem(item: JSONObject): LiveChatMessage? {
+        val textRenderer = item.optJSONObject("liveChatTextMessageRenderer")
+        val paidRenderer = item.optJSONObject("liveChatPaidMessageRenderer")
+        val memberRenderer = item.optJSONObject("liveChatMembershipItemRenderer")
+        val r = textRenderer ?: paidRenderer ?: memberRenderer ?: return null
+
+        val id = r.optString("id").ifBlank { "${r.hashCode()}-${System.nanoTime()}" }
+        val author = extractLiveChatText(r.optJSONObject("authorName")).ifBlank { "Viewer" }
+        val timestamp = extractLiveChatText(r.optJSONObject("timestampText"))
+        val avatarUrl = pickThumb(r.optJSONObject("authorPhoto"))
+        val paidAmount = if (paidRenderer != null) extractLiveChatText(paidRenderer.optJSONObject("purchaseAmountText")) else ""
+        val isMembership = memberRenderer != null
+        val msgText = when {
+            memberRenderer != null -> extractLiveChatText(memberRenderer.optJSONObject("headerSubtext"))
+                .ifBlank { extractLiveChatText(memberRenderer.optJSONObject("message")) }
+                .ifBlank { "Joined the membership!" }
+            else -> extractLiveChatText(r.optJSONObject("message"))
+        }
+        if (msgText.isBlank() && paidAmount.isBlank() && !isMembership) return null
+
+        var isOwner = false
+        var isMod = false
+        var isVerified = false
+        val badges = r.optJSONArray("authorBadges")
+        if (badges != null) {
+            for (i in 0 until badges.length()) {
+                val b = badges.optJSONObject(i)?.optJSONObject("liveChatAuthorBadgeRenderer") ?: continue
+                val iconType = b.optJSONObject("icon")?.optString("iconType").orEmpty()
+                val tip = b.optString("tooltip").lowercase()
+                when {
+                    iconType == "OWNER" || tip.contains("owner") -> isOwner = true
+                    iconType == "MODERATOR" || tip.contains("moderator") -> isMod = true
+                    iconType == "VERIFIED" || tip.contains("verified") -> isVerified = true
+                }
+            }
+        }
+        return LiveChatMessage(
+            id = id,
+            author = author,
+            text = msgText,
+            timestamp = timestamp,
+            avatarUrl = avatarUrl,
+            isOwner = isOwner,
+            isModerator = isMod,
+            isVerified = isVerified,
+            paidAmount = paidAmount,
+            isMembership = isMembership
+        )
+    }
 
     /**
      * Fetches a YouTube Channel's Videos or Playlists tab (with header metadata,
@@ -4240,6 +4473,8 @@ object YouTubeInnerTube {
         var publishDate = ""
         var viewCount = ""
         var commentSortOptions: List<CommentSortOption> = emptyList()
+        var liveChatToken: String? = null
+        var isLiveChatReplay = false
 
         fun scan(node: Any?) {
             when (node) {
@@ -4339,6 +4574,30 @@ object YouTubeInnerTube {
                             topCommentPreview = teaser
                         }
                     }
+                    if (node.has("liveChatRenderer") && liveChatToken == null) {
+                        val lc = node.optJSONObject("liveChatRenderer")
+                        if (lc != null) {
+                            isLiveChatReplay = lc.optBoolean("isReplay", false)
+                            val conts = lc.optJSONArray("continuations")
+                            if (conts != null) {
+                                for (i in 0 until conts.length()) {
+                                    val cObj = conts.optJSONObject(i) ?: continue
+                                    val tok = cObj.optJSONObject("reloadContinuationData")?.optString("continuation")
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?: cObj.optJSONObject("invalidationContinuationData")?.optString("continuation")
+                                            ?.takeIf { it.isNotBlank() }
+                                        ?: cObj.optJSONObject("timedContinuationData")?.optString("continuation")
+                                            ?.takeIf { it.isNotBlank() }
+                                        ?: cObj.optJSONObject("liveChatReplayContinuationData")?.optString("continuation")
+                                            ?.takeIf { it.isNotBlank() }
+                                    if (!tok.isNullOrBlank()) {
+                                        liveChatToken = tok
+                                        break
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (node.has("engagementPanelSectionListRenderer")) {
                         val panel = node.optJSONObject("engagementPanelSectionListRenderer")
                         if (panel?.optString("panelIdentifier") == "engagement-panel-comments-section") {
@@ -4382,7 +4641,9 @@ object YouTubeInnerTube {
             topCommentPreview = topCommentPreview,
             publishDate = publishDate,
             viewCount = viewCount,
-            commentSortOptions = commentSortOptions
+            commentSortOptions = commentSortOptions,
+            liveChatToken = liveChatToken,
+            isLiveChatReplay = isLiveChatReplay
         )
     }
 
