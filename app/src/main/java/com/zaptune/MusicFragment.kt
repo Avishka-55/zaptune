@@ -56,6 +56,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -177,8 +179,11 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private lateinit var miniNext: ImageView
 
     // Full-Screen Now Playing UI (Edge-to-Edge Dynamic Color + Wave)
+    private lateinit var playerLibraryContainer: View
     private lateinit var nowPlayingSheet: LinearLayout
     private lateinit var npTopBar: LinearLayout
+    private lateinit var npArtTopScrim: View
+    private lateinit var npBottomDeck: LinearLayout
     private lateinit var npSourceLabel: TextView
     private lateinit var npYoutubeBar: LinearLayout
     private lateinit var npBtnOpenYoutube: TextView
@@ -213,6 +218,8 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
     // Full-Screen Live Lyrics UI (Spotify / YouTube Music style)
     private lateinit var lyricsSheet: LinearLayout
+    private lateinit var lyricsHeader: LinearLayout
+    private lateinit var lyricsBottomDeck: LinearLayout
     private lateinit var lyricsTitle: TextView
     private lateinit var lyricsSub: TextView
     private lateinit var lyricsSyncRow: LinearLayout
@@ -365,8 +372,11 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         miniNext = findViewById(R.id.miniNext)
 
         // Full-Screen Now Playing views
+        playerLibraryContainer = findViewById(R.id.playerLibraryContainer)
         nowPlayingSheet = findViewById(R.id.nowPlayingSheet)
         npTopBar = findViewById(R.id.npTopBar)
+        npArtTopScrim = findViewById(R.id.npArtTopScrim)
+        npBottomDeck = findViewById(R.id.npBottomDeck)
         npSourceLabel = findViewById(R.id.npSourceLabel)
         npYoutubeBar = findViewById(R.id.npYoutubeBar)
         npBtnOpenYoutube = findViewById(R.id.npBtnOpenYoutube)
@@ -390,6 +400,8 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
 
         // Full-Screen Live Lyrics views
         lyricsSheet = findViewById(R.id.lyricsSheet)
+        lyricsHeader = findViewById(R.id.lyricsHeader)
+        lyricsBottomDeck = findViewById(R.id.lyricsBottomDeck)
         lyricsTitle = findViewById(R.id.lyricsTitle)
         lyricsSub = findViewById(R.id.lyricsSub)
         lyricsSyncRow = findViewById(R.id.lyricsSyncRow)
@@ -648,6 +660,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         // Swipe down on artwork or top bar to collapse Now Playing cleanly
         setupSwipeDownToCollapse(npTopBar)
         setupSwipeDownToCollapse(npArtBox)
+        installEdgeToEdgeInsetsListener(view)
 
         adapter = MusicRowAdapter()
         recycler.layoutManager = LinearLayoutManager(requireContext())
@@ -828,6 +841,9 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             if (isNowPlayingOpen || isLyricsOpen || (::searchInput.isInitialized && !searchInput.hasFocus())) {
                 dismissKeyboard()
             }
+            val fullscreen = isNowPlayingOpen || isLyricsOpen
+            (activity as? MainActivity)?.setBottomNavVisible(!fullscreen)
+            (activity as? MainActivity)?.setImmersivePlayerMode(fullscreen)
             startActiveMonitoring()
         }
     }
@@ -848,7 +864,9 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         if (isResumed) {
             startActiveMonitoring()
         }
-        (activity as? MainActivity)?.setBottomNavVisible(!isNowPlayingOpen && !isLyricsOpen)
+        val fullscreen = isNowPlayingOpen || isLyricsOpen
+        (activity as? MainActivity)?.setBottomNavVisible(!fullscreen)
+        (activity as? MainActivity)?.setImmersivePlayerMode(fullscreen)
     }
 
     override fun onTabUnselected() {
@@ -1403,6 +1421,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         if (isLyricsOpen) return
         isLyricsOpen = true
         (activity as? MainActivity)?.setBottomNavVisible(false)
+        (activity as? MainActivity)?.setImmersivePlayerMode(true)
         userScrolledLyricsUntilMs = 0L
         lyricsSheet.visibility = View.VISIBLE
         lyricsSheet.translationY = resources.displayMetrics.heightPixels.toFloat() * 0.22f
@@ -1426,7 +1445,10 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 lyricsSheet.visibility = View.GONE
                 lyricsSheet.translationY = 0f
                 lyricsSheet.alpha = 1f
-                if (!isNowPlayingOpen) (activity as? MainActivity)?.setBottomNavVisible(true)
+                if (!isNowPlayingOpen) {
+                    (activity as? MainActivity)?.setBottomNavVisible(true)
+                    (activity as? MainActivity)?.setImmersivePlayerMode(false)
+                }
             }
             .start()
     }
@@ -1781,6 +1803,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         dismissKeyboard()
         isNowPlayingOpen = true
         (activity as? MainActivity)?.setBottomNavVisible(false)
+        (activity as? MainActivity)?.setImmersivePlayerMode(true)
         nowPlayingSheet.visibility = View.VISIBLE
         nowPlayingSheet.requestFocus()
         if (animate) {
@@ -1811,9 +1834,73 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 nowPlayingSheet.visibility = View.GONE
                 nowPlayingSheet.translationY = 0f
                 nowPlayingSheet.alpha = 1f
-                if (!isLyricsOpen) (activity as? MainActivity)?.setBottomNavVisible(true)
+                if (!isLyricsOpen) {
+                    (activity as? MainActivity)?.setBottomNavVisible(true)
+                    (activity as? MainActivity)?.setImmersivePlayerMode(false)
+                }
             }
             .start()
+    }
+
+    private fun installEdgeToEdgeInsetsListener(root: View) {
+        val libStart = playerLibraryContainer.paddingStart
+        val libTop = playerLibraryContainer.paddingTop
+        val libEnd = playerLibraryContainer.paddingEnd
+        val libBottom = playerLibraryContainer.paddingBottom
+
+        val npTopStart = npTopBar.paddingStart
+        val npTopTop = npTopBar.paddingTop
+        val npTopEnd = npTopBar.paddingEnd
+        val npTopBottom = npTopBar.paddingBottom
+        val baseScrimHeight = npArtTopScrim.layoutParams.height
+
+        val npBotStart = npBottomDeck.paddingStart
+        val npBotTop = npBottomDeck.paddingTop
+        val npBotEnd = npBottomDeck.paddingEnd
+        val npBotBottom = npBottomDeck.paddingBottom
+
+        val lyrTopStart = lyricsHeader.paddingStart
+        val lyrTopTop = lyricsHeader.paddingTop
+        val lyrTopEnd = lyricsHeader.paddingEnd
+        val lyrTopBottom = lyricsHeader.paddingBottom
+
+        val lyrBotStart = lyricsBottomDeck.paddingStart
+        val lyrBotTop = lyricsBottomDeck.paddingTop
+        val lyrBotEnd = lyricsBottomDeck.paddingEnd
+        val lyrBotBottom = lyricsBottomDeck.paddingBottom
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val sys = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val immersive = (activity as? MainActivity)?.isImmersivePlayerMode() == true
+            val topInset = if (immersive) sys.top else 0
+            val bottomInset = if (immersive) sys.bottom else 0
+
+            playerLibraryContainer.setPaddingRelative(
+                libStart, libTop + topInset, libEnd, libBottom + bottomInset
+            )
+            npTopBar.setPaddingRelative(
+                npTopStart, npTopTop + topInset, npTopEnd, npTopBottom
+            )
+            val scrimLp = npArtTopScrim.layoutParams
+            val desiredScrimHeight = baseScrimHeight + topInset
+            if (scrimLp.height != desiredScrimHeight) {
+                scrimLp.height = desiredScrimHeight
+                npArtTopScrim.layoutParams = scrimLp
+            }
+            npBottomDeck.setPaddingRelative(
+                npBotStart, npBotTop, npBotEnd, npBotBottom + bottomInset
+            )
+            lyricsHeader.setPaddingRelative(
+                lyrTopStart, lyrTopTop + topInset, lyrTopEnd, lyrTopBottom
+            )
+            lyricsBottomDeck.setPaddingRelative(
+                lyrBotStart, lyrBotTop, lyrBotEnd, lyrBotBottom + bottomInset
+            )
+            insets
+        }
+        ViewCompat.requestApplyInsets(root)
     }
 
     private fun setupSwipeDownToCollapse(target: View) {

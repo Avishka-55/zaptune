@@ -3,11 +3,14 @@ package com.zaptune
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
@@ -18,6 +21,9 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.animation.PathInterpolatorCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
@@ -56,6 +62,7 @@ class MainActivity : AppCompatActivity() {
     private var activeTab = TAB_GRAB
     private var navAnimGeneration = 0
     private var dynamicAccentColor: Int = 0
+    private var immersivePlayerMode = false
 
     private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
         val nextAccent = palette.accent(ZapThemeManager.isLightMode(this))
@@ -209,6 +216,50 @@ class MainActivity : AppCompatActivity() {
         bottomNavDivider.visibility = vis
     }
 
+    fun isImmersivePlayerMode(): Boolean = immersivePlayerMode
+
+    /**
+     * Toggle edge-to-edge transparent system bars for Music Now Playing / Lyrics so
+     * album artwork bleeds behind the status bar & camera cutout with no black top strip.
+     */
+    fun setImmersivePlayerMode(immersive: Boolean) {
+        if (immersivePlayerMode == immersive) return
+        immersivePlayerMode = immersive
+        val win = window ?: return
+        if (immersive) {
+            WindowCompat.setDecorFitsSystemWindows(win, false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                win.attributes = win.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            @Suppress("DEPRECATION")
+            win.statusBarColor = Color.TRANSPARENT
+            @Suppress("DEPRECATION")
+            win.navigationBarColor = Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                win.isStatusBarContrastEnforced = false
+                win.isNavigationBarContrastEnforced = false
+            }
+            val controller = WindowInsetsControllerCompat(win, win.decorView)
+            controller.isAppearanceLightStatusBars = false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                controller.isAppearanceLightNavigationBars = false
+            }
+        } else {
+            WindowCompat.setDecorFitsSystemWindows(win, true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                win.attributes = win.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
+            }
+            ZapThemeManager.applySystemBars(this)
+        }
+        ViewCompat.requestApplyInsets(win.decorView)
+    }
+
     /** Switch straight to the Music tab and deliver an audio/folder/Now-Playing intent. */
     fun openMusicWithIntent(musicIntent: Intent) {
         selectBottomTab(TAB_MUSIC, animate = true)
@@ -230,6 +281,7 @@ class MainActivity : AppCompatActivity() {
         activeTab = targetTab
         hideKeyboardAndClearFocus()
         setBottomNavVisible(true)
+        setImmersivePlayerMode(false)
         renderBottomNavState(targetTab, animate = animate)
         ZapTuneApp.refreshFloatingBubble(this)
 

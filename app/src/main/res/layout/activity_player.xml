@@ -16,6 +16,7 @@
 
     <!-- Main Library + Compact Mini-Player (hosted inside MainActivity above pinned bottomNav) -->
     <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/playerLibraryContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
@@ -463,6 +464,14 @@
                 android:layout_height="74dp"
                 android:layout_gravity="bottom" />
 
+            <!-- Subtle top scrim so status bar icons remain legible over bright album art -->
+            <View
+                android:id="@+id/npArtTopScrim"
+                android:layout_width="match_parent"
+                android:layout_height="84dp"
+                android:layout_gravity="top"
+                android:background="@drawable/np_top_status_scrim" />
+
             <!-- Floating Translucent Top Bar -->
             <LinearLayout
                 android:id="@+id/npTopBar"
@@ -523,6 +532,7 @@
 
         <!-- Bottom Half: Dynamic Color Control Deck -->
         <LinearLayout
+            android:id="@+id/npBottomDeck"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1.0"
@@ -783,6 +793,7 @@
 
         <!-- Compact Header -->
         <LinearLayout
+            android:id="@+id/lyricsHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="#33000000"
@@ -922,6 +933,7 @@
 
         <!-- Compact Spotify-Style Bottom Playback Controls -->
         <LinearLayout
+            android:id="@+id/lyricsBottomDeck"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="#33000000"
