@@ -127,11 +127,24 @@
                         android:id="@+id/filterAudio"
                         android:layout_width="wrap_content"
                         android:layout_height="32dp"
+                        android:layout_marginEnd="8dp"
                         android:background="@drawable/yt_chip_bg"
                         android:gravity="center"
                         android:paddingStart="14dp"
                         android:paddingEnd="14dp"
                         android:text="🎵 Audio"
+                        android:textColor="@color/zaptune_text"
+                        android:textSize="12.5sp" />
+
+                    <TextView
+                        android:id="@+id/filterImage"
+                        android:layout_width="wrap_content"
+                        android:layout_height="32dp"
+                        android:background="@drawable/yt_chip_bg"
+                        android:gravity="center"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="14dp"
+                        android:text="🖼 Images"
                         android:textColor="@color/zaptune_text"
                         android:textSize="12.5sp" />
                 </LinearLayout>

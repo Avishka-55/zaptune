@@ -18,6 +18,7 @@ import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -27,10 +28,12 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.zaptune.PlayerActivity
 import com.zaptune.R
+import com.zaptune.ZapThemeManager
 import com.zaptune.engine.DownloadPrefs
 import com.zaptune.engine.DownloadProgressBus
 import com.zaptune.engine.DownloadService
 import com.zaptune.engine.FastYouTubeDownloader
+import com.zaptune.engine.InstagramMediaExtractor
 import com.zaptune.engine.LinkDetector
 import com.zaptune.engine.LinkKind
 import com.zaptune.engine.RuntimeExtractor
@@ -115,9 +118,14 @@ object DownloadSheetHelper {
         }
 
         val platform = detectPlatform(url)
+        val isIgPostCandidate = InstagramMediaExtractor.isPhotoOrCarouselCandidate(url)
         val placeholderItem = YtItem(
             id = "",
-            title = if (kind == LinkKind.PLAYLIST) "${platform.name} Playlist" else "${platform.name} Video",
+            title = when {
+                kind == LinkKind.PLAYLIST -> "${platform.name} Playlist"
+                isIgPostCandidate -> "Instagram Post"
+                else -> "${platform.name} Video"
+            },
             channel = LinkDetector.preview(url),
             isPlaylist = (kind == LinkKind.PLAYLIST)
         )
@@ -482,7 +490,304 @@ object DownloadSheetHelper {
         var selectedOption: FormatOption? = null
         var selectedPlaylistPos = (prefs.playlistPos - 1).coerceIn(0, 3)
         var selectedAudioTrackId: String? = null
+        var igSelectedPost: InstagramMediaExtractor.Post? = null
+        val igSelectedIndices = linkedSetOf<Int>()
         val optionCardUpdaters = mutableListOf<Pair<FormatOption, (Boolean) -> Unit>>()
+
+        fun updateIgCta() {
+            val post = igSelectedPost ?: return
+            val total = post.items.size
+            val picked = igSelectedIndices.size
+            val accent = ZapThemeManager.activeAccent(context)
+            val secondary = ZapThemeManager.activeSecondaryAccent(context)
+            downloadBtn.background = ZapThemeManager.makeAccentPillDrawable(
+                density = density,
+                accent = accent,
+                secondary = secondary,
+                cornerRadiusDp = 12f
+            )
+            when {
+                picked <= 0 -> {
+                    downloadBtn.text = "Select at least 1 slide"
+                    downloadBtn.isEnabled = false
+                    downloadBtn.alpha = 0.5f
+                }
+                total == 1 -> {
+                    downloadBtn.text = "⬇ Save Photo (Best Quality)"
+                    downloadBtn.isEnabled = true
+                    downloadBtn.alpha = 1f
+                }
+                picked == total -> {
+                    downloadBtn.text = "⬇ Save All ($total)"
+                    downloadBtn.isEnabled = true
+                    downloadBtn.alpha = 1f
+                }
+                else -> {
+                    downloadBtn.text = "⬇ Save Selected ($picked of $total)"
+                    downloadBtn.isEnabled = true
+                    downloadBtn.alpha = 1f
+                }
+            }
+        }
+
+        fun renderInstagramPost(post: InstagramMediaExtractor.Post) {
+            body.removeAllViews()
+            optionCardUpdaters.clear()
+            loadingRow.visibility = View.GONE
+            igSelectedPost = post
+            igSelectedIndices.clear()
+            post.items.forEach { igSelectedIndices.add(it.index) }
+
+            val accent = ZapThemeManager.activeAccent(context)
+            val secondary = ZapThemeManager.activeSecondaryAccent(context)
+            currentItem = currentItem.copy(
+                title = post.title,
+                channel = post.author,
+                thumbnailUrl = post.items.firstOrNull()?.thumbUrl.orEmpty()
+            )
+            titleTv.text = post.title
+            val summaryParts = buildList {
+                add(post.author)
+                if (post.imageCount > 0) {
+                    add(if (post.imageCount == 1) "1 photo" else "${post.imageCount} photos")
+                }
+                if (post.videoCount > 0) {
+                    add(if (post.videoCount == 1) "1 video" else "${post.videoCount} videos")
+                }
+            }
+            metaTv.text = summaryParts.joinToString(" · ")
+            post.items.firstOrNull()?.thumbUrl?.takeIf { it.startsWith("http") }?.let {
+                ThumbnailLoader.load(it, thumbView, targetWidthPx = 320)
+            }
+
+            // Section header with Select All / Clear toggle for carousels
+            val headerLine = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            headerLine.addView(
+                TextView(context).apply {
+                    text = if (post.isCarousel) {
+                        "Carousel Slides (${post.items.size})"
+                    } else {
+                        "Best Quality Photo"
+                    }
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(colorSub)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+            )
+
+            val toggleAllBtn = TextView(context).apply {
+                text = "Clear"
+                textSize = 12f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(accent)
+                setPadding(dp(8), dp(2), dp(2), dp(2))
+                visibility = if (post.isCarousel) View.VISIBLE else View.GONE
+            }
+            headerLine.addView(toggleAllBtn)
+            body.addView(headerLine)
+
+            val cardUpdaters = mutableListOf<() -> Unit>()
+
+            fun refreshSlideUi() {
+                cardUpdaters.forEach { it() }
+                if (post.isCarousel) {
+                    toggleAllBtn.text = if (igSelectedIndices.size == post.items.size) "Clear" else "Select all"
+                }
+                updateIgCta()
+            }
+
+            toggleAllBtn.setOnClickListener {
+                if (igSelectedIndices.size == post.items.size) {
+                    igSelectedIndices.clear()
+                } else {
+                    post.items.forEach { igSelectedIndices.add(it.index) }
+                }
+                refreshSlideUi()
+            }
+
+            // Thumbnail preview strip with checkboxes
+            val stripScroll = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(10) }
+            }
+            val stripRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+
+            val cardW = if (post.isCarousel) dp(112) else dp(200)
+            val cardH = if (post.isCarousel) dp(140) else dp(210)
+
+            post.items.forEachIndexed { pos, slide ->
+                val cardWrap = FrameLayout(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(cardW, cardH).apply {
+                        if (pos < post.items.lastIndex) marginEnd = dp(8)
+                    }
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, dp(12).toFloat())
+                        }
+                    }
+                    clipToOutline = true
+                    setBackgroundColor(colorCard)
+                }
+
+                val iv = ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+                cardWrap.addView(iv)
+                if (slide.thumbUrl.startsWith("http")) {
+                    ThumbnailLoader.load(
+                        slide.thumbUrl,
+                        iv,
+                        targetWidthPx = if (post.isCarousel) 320 else 560
+                    )
+                }
+
+                // Selection border overlay
+                val borderOverlay = View(context).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+                cardWrap.addView(borderOverlay)
+
+                // Top-left slide index badge ("1/5" or "▶ 2/5")
+                cardWrap.addView(
+                    TextView(context).apply {
+                        text = buildString {
+                            if (slide.isVideo) append("▶ ")
+                            if (post.isCarousel) append("${pos + 1}/${post.items.size}") else append("PHOTO")
+                        }
+                        textSize = 10f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(Color.WHITE)
+                        setPadding(dp(6), dp(2), dp(6), dp(2))
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(6).toFloat()
+                            setColor(0x99000000.toInt())
+                        }
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.TOP or Gravity.START
+                        ).apply {
+                            leftMargin = dp(6)
+                            topMargin = dp(6)
+                        }
+                    }
+                )
+
+                // Bottom-left resolution label ("1080×1350" / "HD" / "MP4")
+                cardWrap.addView(
+                    TextView(context).apply {
+                        text = slide.resolutionLabel
+                        textSize = 9.5f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(Color.WHITE)
+                        setPadding(dp(6), dp(2), dp(6), dp(2))
+                        background = GradientDrawable().apply {
+                            cornerRadius = dp(6).toFloat()
+                            setColor(0x99000000.toInt())
+                        }
+                        layoutParams = FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            Gravity.BOTTOM or Gravity.START
+                        ).apply {
+                            leftMargin = dp(6)
+                            bottomMargin = dp(6)
+                        }
+                    }
+                )
+
+                // Top-right checkbox circle
+                val checkBadge = TextView(context).apply {
+                    textSize = 12f
+                    setTypeface(null, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.END).apply {
+                        rightMargin = dp(6)
+                        topMargin = dp(6)
+                    }
+                }
+                cardWrap.addView(checkBadge)
+
+                fun updateCard() {
+                    val checked = igSelectedIndices.contains(slide.index)
+                    iv.alpha = if (checked) 1f else 0.42f
+                    borderOverlay.background = GradientDrawable().apply {
+                        cornerRadius = dp(12).toFloat()
+                        setColor(Color.TRANSPARENT)
+                        setStroke(
+                            dp(if (checked) 2 else 1),
+                            if (checked) accent else 0x44FFFFFF
+                        )
+                    }
+                    checkBadge.text = if (checked) "✓" else ""
+                    checkBadge.setTextColor(Color.WHITE)
+                    checkBadge.background = if (checked) {
+                        ZapThemeManager.makeAccentPillDrawable(
+                            density = density,
+                            accent = accent,
+                            secondary = secondary,
+                            cornerRadiusDp = 12f
+                        )
+                    } else {
+                        GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(0x66000000)
+                            setStroke(dp(1), 0xCCFFFFFF.toInt())
+                        }
+                    }
+                }
+
+                cardWrap.setOnClickListener {
+                    if (!igSelectedIndices.add(slide.index)) {
+                        igSelectedIndices.remove(slide.index)
+                    }
+                    refreshSlideUi()
+                }
+                cardUpdaters.add(::updateCard)
+                stripRow.addView(cardWrap)
+            }
+
+            stripScroll.addView(stripRow)
+            body.addView(stripScroll)
+
+            val folderHint = if (post.isCarousel) {
+                "Downloads/ZapTune/Instagram/${post.shortcode}"
+            } else {
+                "Downloads/ZapTune/Instagram"
+            }
+            body.addView(
+                TextView(context).apply {
+                    text = "Always saves original best available quality · $folderHint"
+                    textSize = 11f
+                    setTextColor(colorSub)
+                    setPadding(dp(2), dp(2), dp(2), dp(2))
+                }
+            )
+
+            refreshSlideUi()
+        }
 
         fun updateCta() {
             val opt = selectedOption
@@ -878,6 +1183,61 @@ object DownloadSheetHelper {
         }
 
         downloadBtn.setOnClickListener {
+            val igPost = igSelectedPost
+            if (igPost != null) {
+                val chosenSlides = igPost.items
+                    .filter { igSelectedIndices.contains(it.index) }
+                    .sortedBy { it.index }
+                if (chosenSlides.isEmpty()) return@setOnClickListener
+
+                val url = targetUrl
+                val batchItems = chosenSlides.map { slide ->
+                    DownloadService.MediaBatchItem(
+                        mediaUrl = slide.mediaUrl,
+                        fileName = InstagramMediaExtractor.fileNameForSlide(
+                            shortcode = igPost.shortcode,
+                            slideIndex = slide.index,
+                            totalSlides = igPost.items.size,
+                            mediaUrl = slide.mediaUrl,
+                            isVideo = slide.isVideo
+                        ),
+                        isVideo = slide.isVideo
+                    )
+                }
+                val imgCount = chosenSlides.count { !it.isVideo }
+                val vidCount = chosenSlides.count { it.isVideo }
+                val imgLabel = if (imgCount == 1) "1 photo" else "$imgCount photos"
+                val vidLabel = if (vidCount == 1) "1 video" else "$vidCount videos"
+                DownloadProgressBus.modes[url] = when {
+                    batchItems.size == 1 && imgCount == 1 -> "Image"
+                    vidCount == 0 -> imgLabel
+                    imgCount == 0 -> vidLabel
+                    else -> "$imgLabel · $vidLabel"
+                }
+                if (!DownloadProgressBus.isPlaceholderTitle(igPost.title)) {
+                    DownloadProgressBus.titles[url] = igPost.title
+                }
+                chosenSlides.firstOrNull()?.thumbUrl?.takeIf { it.startsWith("http") }?.let {
+                    DownloadProgressBus.thumbnails[url] = it
+                }
+                val subfolder = if (batchItems.size > 1) {
+                    "Instagram/${igPost.shortcode}"
+                } else {
+                    "Instagram"
+                }
+                DownloadService.startMediaBatchDownload(
+                    context = context,
+                    url = url,
+                    items = batchItems,
+                    subfolder = subfolder
+                )
+                dialog.dismiss()
+                onActionTaken?.invoke()
+                val toastLabel = if (batchItems.size == 1) "photo" else "${batchItems.size} items"
+                Toast.makeText(context, "Saving $toastLabel…", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+
             val chosen = selectedOption ?: return@setOnClickListener
             val url = targetUrl
             val playlistMode = if (item.isPlaylist) {
@@ -972,6 +1332,37 @@ object DownloadSheetHelper {
                 renderOptions(info = null)
                 return
             }
+
+            // Instagram photo posts & carousels (`/p/` and `/share/`): check natively first!
+            if (InstagramMediaExtractor.isPhotoOrCarouselCandidate(externalUrl)) {
+                loadingText.text = "Checking Instagram post…"
+                loadingRow.visibility = View.VISIBLE
+                val appCtx = context.applicationContext
+                resolverExecutor.execute {
+                    val igResult = InstagramMediaExtractor.extract(externalUrl)
+                    val igPost = igResult.post
+                    if (igPost != null && igPost.hasImages) {
+                        mainHandler.post {
+                            if (dismissed) return@post
+                            renderInstagramPost(igPost)
+                        }
+                        return@execute
+                    }
+                    // Pure video or failed/private post: seamlessly fall back to video sheet
+                    val resolved = resolveExternalUrlInfo(appCtx, externalUrl, platformName)
+                    if (resolved != null) {
+                        cacheStreamInfo(externalUrl, resolved)
+                    }
+                    mainHandler.post {
+                        if (dismissed) return@post
+                        loadingRow.visibility = View.GONE
+                        val note = if (igPost == null) igResult.errorMessage else null
+                        renderOptions(info = resolved, fallbackNote = note)
+                    }
+                }
+                return
+            }
+
             val cachedExt = getCachedInfo(externalUrl)
             if (cachedExt != null) {
                 renderOptions(info = cachedExt)

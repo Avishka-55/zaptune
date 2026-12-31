@@ -49,12 +49,13 @@ import java.util.concurrent.Executors
  */
 class DownloadsFragment : Fragment(), MainActivity.TabFragment {
 
-    private enum class Filter { ALL, ACTIVE, VIDEO, AUDIO }
+    private enum class Filter { ALL, ACTIVE, VIDEO, AUDIO, IMAGE }
 
     private data class PreparedHistoryRow(
         val entry: DownloadHistory.Entry,
         val friendlyTitle: String,
         val isAudio: Boolean,
+        val isImage: Boolean,
         val sizeStr: String,
         val statusText: String
     )
@@ -82,6 +83,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
     private val rowViews = mutableMapOf<String, LinearLayout>()
     private val rowIsActive = mutableMapOf<String, Boolean>()
     private val rowIsAudio = mutableMapOf<String, Boolean>()
+    private val rowIsImage = mutableMapOf<String, Boolean>()
     private val rowFileSize = mutableMapOf<String, String>()
     private val rowOutput = mutableMapOf<String, String>()
     private val cancelledUrls = mutableSetOf<String>()
@@ -132,7 +134,8 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
             Filter.ALL to view.findViewById(R.id.filterAll),
             Filter.ACTIVE to view.findViewById(R.id.filterActive),
             Filter.VIDEO to view.findViewById(R.id.filterVideo),
-            Filter.AUDIO to view.findViewById(R.id.filterAudio)
+            Filter.AUDIO to view.findViewById(R.id.filterAudio),
+            Filter.IMAGE to view.findViewById(R.id.filterImage)
         )
         filterChips.forEach { (filter, chip) ->
             chip.setOnClickListener {
@@ -195,8 +198,9 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
             val entries = DownloadHistory.load(appCtx).asReversed()
             val prepared = entries.map { entry ->
                 val friendlyTitle = resolveFriendlyTitle(appCtx, entry.url, entry.title, entry.file)
-                val isAudio = entry.mode.contains("Audio", ignoreCase = true) ||
-                    (entry.file.isNotBlank() && isAudioOutput(appCtx, entry.file))
+                val isImage = isImageModeOrOutput(appCtx, entry.mode, entry.file)
+                val isAudio = !isImage && (entry.mode.contains("Audio", ignoreCase = true) ||
+                    (entry.file.isNotBlank() && isAudioOutput(appCtx, entry.file)))
                 val sizeStr = if (entry.status == "Done" && entry.file.isNotBlank()) {
                     resolveOutputSizeLabel(appCtx, entry.file)
                 } else {
@@ -209,7 +213,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                 } else {
                     appCtx.getString(R.string.queue_failed)
                 }) + modeSuffix + sizeSuffix
-                PreparedHistoryRow(entry, friendlyTitle, isAudio, sizeStr, statusText)
+                PreparedHistoryRow(entry, friendlyTitle, isAudio, isImage, sizeStr, statusText)
             }
             activity?.runOnUiThread {
                 val uiCtx = context ?: return@runOnUiThread
@@ -220,6 +224,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                     rowMode[entry.url] = entry.mode
                     rowDisplayTitle[entry.url] = item.friendlyTitle
                     rowIsAudio[entry.url] = item.isAudio
+                    rowIsImage[entry.url] = item.isImage
                     rowIsActive[entry.url] = false
                     if (item.sizeStr.isNotBlank()) rowFileSize[entry.url] = item.sizeStr
                     addRow(
@@ -400,12 +405,14 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
             clipToOutline = true
         }
         val modeHint = rowMode[url] ?: DownloadProgressBus.modes[url].orEmpty()
-        val isAudioHint = rowIsAudio[url] ?: modeHint.contains("Audio", ignoreCase = true)
+        val isImageHint = rowIsImage[url] ?: isImageModeOrOutput(ctx, modeHint, rowOutput[url])
+        val isAudioHint = !isImageHint && (rowIsAudio[url] ?: modeHint.contains("Audio", ignoreCase = true))
         val isPlaylistHint = FastYouTubeDownloader.extractPlaylistId(url) != null ||
             modeHint.contains("First ", ignoreCase = true) ||
             modeHint.contains("All videos", ignoreCase = true)
         val placeholderIcon = TextView(ctx).apply {
             text = when {
+                isImageHint -> "🖼"
                 isAudioHint -> "🎵"
                 isPlaylistHint -> "📋"
                 else -> "🎬"
@@ -641,6 +648,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
         rowDisplayTitle.remove(url)
         rowIsActive.remove(url)
         rowIsAudio.remove(url)
+        rowIsImage.remove(url)
         rowFileSize.remove(url)
         cancelledUrls.remove(url)
         pausedRows.remove(url)
@@ -707,11 +715,13 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
         rowViews.forEach { (url, view) ->
             val isActive = rowIsActive[url] == true
             val isAudio = rowIsAudio[url] == true
+            val isImage = rowIsImage[url] == true
             val show = when (currentFilter) {
                 Filter.ALL -> true
                 Filter.ACTIVE -> isActive
                 Filter.AUDIO -> isAudio
-                Filter.VIDEO -> !isAudio
+                Filter.IMAGE -> isImage
+                Filter.VIDEO -> !isAudio && !isImage
             }
             view.visibility = if (show) View.VISIBLE else View.GONE
             if (show) visibleCount++
@@ -744,6 +754,10 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                 Filter.AUDIO -> {
                     emptyTitle.text = "No audio downloads"
                     emptySub.text = "Saved M4A and MP3 tracks will appear here."
+                }
+                Filter.IMAGE -> {
+                    emptyTitle.text = "No image downloads"
+                    emptySub.text = "Saved Instagram photos and carousels will appear here."
                 }
             }
         } else {
@@ -849,12 +863,36 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
     private fun openOutput(url: String, output: String) {
         val ctx = context ?: return
         val mode = rowMode[url] ?: DownloadProgressBus.modes[url].orEmpty()
-        val isAudio = mode.contains("Audio", ignoreCase = true) || isAudioOutput(ctx, output)
-        val isPlaylist = mode.contains("First ", ignoreCase = true) ||
-            mode.contains("All videos", ignoreCase = true) ||
-            mode.contains("selected", ignoreCase = true) ||
-            FastYouTubeDownloader.extractPlaylistId(url) != null ||
-            (!output.startsWith("content://") && output.contains('/'))
+        val isImage = isImageModeOrOutput(ctx, mode, output)
+        val isImageCarousel = isImage && (
+            mode.contains("photos", ignoreCase = true) ||
+                (mode.contains("photo", ignoreCase = true) && mode.contains("video", ignoreCase = true))
+            )
+        if (isImageCarousel) {
+            val (relSubfolder, rootName) = resolvePlaylistRelativeFolder(ctx, url, false, output)
+            val zapTuneRoot = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                rootName
+            )
+            val folderDir = if (!relSubfolder.isNullOrBlank()) {
+                File(zapTuneRoot, relSubfolder)
+            } else {
+                zapTuneRoot
+            }
+            if (openFolderInFileManager(ctx, relSubfolder, folderDir, rootName)) {
+                return
+            }
+            openFileWithSystem(ctx, output)
+            return
+        }
+        val isAudio = !isImage && (mode.contains("Audio", ignoreCase = true) || isAudioOutput(ctx, output))
+        val isPlaylist = !isImage && (
+            mode.contains("First ", ignoreCase = true) ||
+                mode.contains("All videos", ignoreCase = true) ||
+                mode.contains("selected", ignoreCase = true) ||
+                FastYouTubeDownloader.extractPlaylistId(url) != null ||
+                (!output.startsWith("content://") && output.contains('/'))
+            )
 
         if (isPlaylist) {
             val (relSubfolder, rootName) = resolvePlaylistRelativeFolder(ctx, url, isAudio, output)
@@ -891,6 +929,24 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
 
         if (isAudio && openSingleAudioInZapTune(ctx, output)) return
         openFileWithSystem(ctx, output)
+    }
+
+    private fun isImageModeOrOutput(ctx: Context, mode: String, output: String?): Boolean {
+        if (mode.equals("Image", ignoreCase = true) ||
+            mode.contains("photo", ignoreCase = true)
+        ) {
+            return true
+        }
+        if (output.isNullOrBlank()) return false
+        if (output.startsWith("content://")) {
+            val mime = try { ctx.contentResolver.getType(Uri.parse(output)) } catch (_: Exception) { null }
+            if (mime != null && mime.startsWith("image/", ignoreCase = true)) return true
+            val name = queryContentDisplayName(ctx, Uri.parse(output)) ?: return false
+            val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+            return ext in setOf("jpg", "jpeg", "png", "webp", "gif")
+        }
+        val ext = output.substringAfterLast('.', "").lowercase(Locale.US)
+        return ext in setOf("jpg", "jpeg", "png", "webp", "gif")
     }
 
     private fun isAudioOutput(ctx: Context, output: String): Boolean {
@@ -1108,12 +1164,18 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
         if (!mode.isNullOrBlank()) {
             rowMode[state.id] = mode
         }
-        val isAudioRow = (mode?.contains("Audio", ignoreCase = true) == true) ||
-            (state.output?.let { isAudioOutput(ctx, it) } == true) ||
-            (rowIsAudio[state.id] == true)
+        val isImageRow = isImageModeOrOutput(ctx, mode.orEmpty(), state.output ?: rowOutput[state.id]) ||
+            (rowIsImage[state.id] == true)
+        val prevImage = rowIsImage[state.id]
+        rowIsImage[state.id] = isImageRow
+        val isAudioRow = !isImageRow && (
+            (mode?.contains("Audio", ignoreCase = true) == true) ||
+                (state.output?.let { isAudioOutput(ctx, it) } == true) ||
+                (rowIsAudio[state.id] == true)
+            )
         val prevAudio = rowIsAudio[state.id]
         rowIsAudio[state.id] = isAudioRow
-        val audioChanged = prevAudio != isAudioRow
+        val audioChanged = prevAudio != isAudioRow || prevImage != isImageRow
 
         if (cancelledUrls.contains(state.id)) {
             rowIsActive[state.id] = false
