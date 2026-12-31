@@ -379,7 +379,7 @@ class YouTubePlaybackService : MediaSessionService() {
             .setBufferDurationsMs(
                 25_000, // minBufferMs (25s smooth cushion on VPN)
                 60_000, // maxBufferMs (buffer up to 60s ahead via fast 2MB chunks)
-                500,    // bufferForPlaybackMs (fast 0.5s first frame)
+                300,    // bufferForPlaybackMs (snappy ~0.3s first frame)
                 1_500   // bufferForPlaybackAfterRebufferMs
             )
             .build()
@@ -1429,6 +1429,11 @@ class YouTubePlaybackService : MediaSessionService() {
                         resolvedInfo = resolvedInfo.copy(title = oembedTitle)
                     }
                 }
+                val savedPos = if (startFromBeginning) {
+                    0L
+                } else {
+                    YouTubeStore.getSavedPosition(applicationContext, item.id)
+                }
                 mainHandler.post {
                     if (gen != loadGeneration) return@post
                     val info = resolvedInfo
@@ -1446,7 +1451,8 @@ class YouTubePlaybackService : MediaSessionService() {
                         item = item,
                         info = info,
                         startFromBeginning = startFromBeginning,
-                        overrideStartPositionMs = overrideStartPositionMs
+                        overrideStartPositionMs = overrideStartPositionMs,
+                        preloadedSavedPosMs = savedPos
                     )
                 }
             } catch (t: Throwable) {
@@ -1468,7 +1474,8 @@ class YouTubePlaybackService : MediaSessionService() {
         item: YtItem,
         info: VideoStreamInfo,
         startFromBeginning: Boolean,
-        overrideStartPositionMs: Long?
+        overrideStartPositionMs: Long?,
+        preloadedSavedPosMs: Long? = null
     ) {
         if (gen != loadGeneration) return
         val rawInfo = withoutFailedFormats(info)
@@ -1491,10 +1498,10 @@ class YouTubePlaybackService : MediaSessionService() {
         if (index in queue.indices) {
             queue[index] = enriched
         }
-        val savedPos = if (startFromBeginning) {
-            0L
-        } else {
-            YouTubeStore.getSavedPosition(applicationContext, item.id)
+        val savedPos = when {
+            startFromBeginning -> 0L
+            preloadedSavedPosMs != null -> preloadedSavedPosMs
+            else -> YouTubeStore.getSavedPosition(applicationContext, item.id)
         }
         val isLiveStream = info.isLive || info.durationSec <= 0L
         val resumePos = when {
@@ -1507,11 +1514,14 @@ class YouTubePlaybackService : MediaSessionService() {
                 savedPos in 5_000L until (info.durationSec * 1000L - 10_000L) -> savedPos
             else -> 0L
         }
-        YouTubeStore.recordHistory(applicationContext, enriched, resumePos)
         prepareStream(info, resumePosMs = resumePos, playImmediately = true)
         isLoading = false
         loadingStatus = null
         broadcastState()
+        // Persist history off the main thread AFTER ExoPlayer starts preparing.
+        ioExecutor.execute {
+            YouTubeStore.recordHistory(applicationContext, enriched, resumePos)
+        }
 
         // Buffering watchdog: if the stream never reaches READY (dead/throttled
         // URL), try the next stream mode, then one fresh re-resolve.
@@ -2496,6 +2506,31 @@ class YouTubePlaybackService : MediaSessionService() {
             val snap = currentState
             mainHandler.post {
                 listeners.forEach { it(snap) }
+            }
+        }
+
+        /** Silently warms ExoPlayer's bounded disk cache off the main thread before first tap. */
+        fun prewarmMediaCacheAsync(context: Context) {
+            if (mediaCache != null) return
+            val appCtx = context.applicationContext
+            Thread({
+                try {
+                    getOrCreateMediaCache(appCtx)
+                } catch (_: Throwable) {
+                }
+            }, "yt-cache-prewarm").apply {
+                isDaemon = true
+                start()
+            }
+        }
+
+        /** Pre-starts the idle service (no notification, no audio focus) so ExoPlayer is warm on tap. */
+        fun prewarmService(context: Context) {
+            if (instance != null) return
+            val appCtx = context.applicationContext
+            try {
+                appCtx.startService(Intent(appCtx, YouTubePlaybackService::class.java))
+            } catch (_: Exception) {
             }
         }
 

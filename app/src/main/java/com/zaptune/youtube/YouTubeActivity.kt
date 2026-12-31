@@ -284,8 +284,23 @@ class YouTubeActivity : AppCompatActivity() {
         lastAccountFingerprint = currentAccountFingerprint()
         refreshAccountButton()
         // Silently pre-warm the ~165ms native V8 base.js solver while browsing
-        // so VPN playback resolves full 144p-1080p HLS immediately on tap.
+        // so VPN and signed-in playback resolve HD streams immediately on tap.
         YouTubeJsSolver.prewarmInBackground(applicationContext)
+        // After the first UI frame renders, silently warm ExoPlayer, SimpleCache,
+        // and ytcfg (+ BotGuard Waa only when VPN is active, since off-VPN tries
+        // fast no-PO-token TV_SAMSUNG first) so the first video tap starts immediately.
+        recycler.post {
+            if (isFinishing || isDestroyed) return@post
+            val appCtx = applicationContext
+            YouTubePlaybackService.prewarmMediaCacheAsync(appCtx)
+            YouTubePlaybackService.prewarmService(appCtx)
+            if (WebViewCookieSync.isSignedInFast(appCtx)) {
+                YouTubeSessionConfig.prewarmInBackground()
+                if (ZapTuneApp.isVpnActive) {
+                    YouTubePoTokenProvider.prewarmInBackground(appCtx)
+                }
+            }
+        }
 
         tabViews = mapOf(
             Tab.EXPLORE to findViewById(R.id.ytTabExplore),

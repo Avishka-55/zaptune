@@ -101,8 +101,21 @@ class ZapTuneApp : Application() {
     private fun registerNetworkResetCallback() {
         try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val initialVpn = cm.activeNetwork?.let { net ->
+                    cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                } ?: false
+                lastVpnTransport = initialVpn
+                isVpnActive = initialVpn
+            }
             val callback = object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val vpnNow = cm.getNetworkCapabilities(network)
+                            ?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ?: false
+                        lastVpnTransport = vpnNow
+                        isVpnActive = vpnNow
+                    }
                     if (hasSeenInitialNetwork) {
                         evictStaleNetworkState("network_available")
                     } else {
@@ -111,6 +124,13 @@ class ZapTuneApp : Application() {
                 }
 
                 override fun onLost(network: Network) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        val vpnNow = cm.activeNetwork?.let { net ->
+                            cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                        } ?: false
+                        lastVpnTransport = vpnNow
+                        isVpnActive = vpnNow
+                    }
                     evictStaleNetworkState("network_lost")
                 }
 
@@ -118,6 +138,7 @@ class ZapTuneApp : Application() {
                     val vpnNow = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                     val prev = lastVpnTransport
                     lastVpnTransport = vpnNow
+                    isVpnActive = vpnNow
                     if (vpnNow) {
                         // Silently pre-warm V8 + BotGuard while user browses on VPN
                         // (zero overhead when off-VPN!).
@@ -246,6 +267,11 @@ class ZapTuneApp : Application() {
         /** Incremented whenever VPN/network switches or the app wakes after idle. */
         @Volatile
         var networkGeneration: Long = 0L
+            private set
+
+        /** True while Android reports an active VPN transport (`TRANSPORT_VPN`). */
+        @Volatile
+        var isVpnActive: Boolean = false
             private set
 
         fun hasOtherAliveActivity(): Boolean = otherActivityCount > 0
