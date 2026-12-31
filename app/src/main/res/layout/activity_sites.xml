@@ -299,7 +299,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:lineSpacingExtra="2.5dp"
-                    android:text="See a video in Facebook, Instagram, TikTok, X, or YouTube? Share it straight to ZapTune to download HD video or MP3 audio instantly."
+                    android:text="See a video in Facebook, Instagram, TikTok, X, or YouTube? Share it straight to ZapTune to save HD video, MP3 audio, or Instagram photos."
                     android:textColor="@color/zaptune_text"
                     android:textSize="12sp" />
 
