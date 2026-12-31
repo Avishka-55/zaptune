@@ -48,6 +48,12 @@ class DownloadService : Service() {
      * failed the other one with "read interrupted". Each URL now has
      * its own session, and cancel/pause address it by URL.
      */
+    data class MediaBatchItem(
+        val mediaUrl: String,
+        val fileName: String,
+        val isVideo: Boolean = false
+    )
+
     private class Session(
         val url: String,
         val outputTemplate: String,
@@ -1285,12 +1291,6 @@ class DownloadService : Service() {
         private const val ACTION_CANCEL = "com.zaptune.engine.action.CANCEL"
         private const val ACTION_PAUSE = "com.zaptune.engine.action.PAUSE"
         private const val ACTION_RESUME = "com.zaptune.engine.action.RESUME"
-
-        data class MediaBatchItem(
-            val mediaUrl: String,
-            val fileName: String,
-            val isVideo: Boolean = false
-        )
 
         private fun encodeMediaBatch(items: List<MediaBatchItem>): String {
             val arr = org.json.JSONArray()
