@@ -4499,8 +4499,20 @@ object YouTubeInnerTube {
                             publishDate = chosenDate
                         }
                         val vc = pri?.optJSONObject("viewCount")?.optJSONObject("videoViewCountRenderer")
-                        val viewsTxt = extractText(vc?.optJSONObject("shortViewCount"))
-                            .ifBlank { extractText(vc?.optJSONObject("viewCount")) }
+                        val isLiveVc = vc?.optBoolean("isLive", false) == true
+                        val fullVc = extractText(vc?.optJSONObject("viewCount"))
+                        val shortVc = extractText(vc?.optJSONObject("shortViewCount"))
+                        val extraShortVc = extractText(vc?.optJSONObject("extraShortViewCount"))
+                        val viewsTxt = if (isLiveVc) {
+                            val rawLive = fullVc.ifBlank { shortVc }.ifBlank { extraShortVc }
+                            if (rawLive.isNotBlank() && !rawLive.contains("watching", ignoreCase = true) && !rawLive.contains("view", ignoreCase = true)) {
+                                "$rawLive watching now"
+                            } else {
+                                rawLive
+                            }
+                        } else {
+                            shortVc.ifBlank { fullVc }
+                        }
                         if (viewsTxt.isNotBlank() && viewCount.isBlank()) {
                             viewCount = viewsTxt
                         }

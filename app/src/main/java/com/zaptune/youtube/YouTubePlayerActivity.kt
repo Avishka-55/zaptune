@@ -854,9 +854,21 @@ class YouTubePlayerActivity : AppCompatActivity() {
         val channelLabel = currentEngagement?.channelName?.takeIf { it.isNotBlank() }
             ?: info?.channel?.takeIf { it.isNotBlank() }
             ?: item?.channel.orEmpty()
-        val viewsLabel = info?.viewCount?.takeIf { it.isNotBlank() }
-            ?: currentEngagement?.viewCount?.takeIf { it.isNotBlank() }
-            ?: item?.views.orEmpty()
+        val isLiveVideo = info?.isLive == true || item?.isLive == true
+        val engViews = currentEngagement?.viewCount?.takeIf { it.isNotBlank() }
+        val itemViews = item?.views?.takeIf { it.isNotBlank() }
+        val infoViews = info?.viewCount?.takeIf { it.isNotBlank() }
+        val viewsLabel = if (isLiveVideo) {
+            // For active live streams, /player returns total cumulative views;
+            // prefer the concurrent "watching now" count from /next or the feed card.
+            engViews?.takeIf { it.contains("watching", ignoreCase = true) }
+                ?: itemViews?.takeIf { it.contains("watching", ignoreCase = true) }
+                ?: engViews
+                ?: itemViews
+                ?: infoViews.orEmpty()
+        } else {
+            infoViews ?: engViews ?: itemViews.orEmpty()
+        }
         val dateLabel = info?.publishDate?.takeIf { it.isNotBlank() }
             ?: currentEngagement?.publishDate?.takeIf { it.isNotBlank() }
             ?: item?.publishedTime?.takeIf { it.isNotBlank() }
