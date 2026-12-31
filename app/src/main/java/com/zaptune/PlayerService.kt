@@ -73,7 +73,8 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
         val paths: List<String>,
         val uris: List<String>,
         val index: Int,
-        val folderLabel: String
+        val folderLabel: String,
+        val hiddenPaths: Set<String> = emptySet()
     )
 
     private data class PendingQueuePayload(
@@ -173,7 +174,21 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
                 if (paths.isEmpty()) return null
                 val savedIdx = root.optInt("index", 0).coerceIn(0, paths.lastIndex)
                 val label = root.optString("folderLabel", "")
-                SavedQueue(paths = paths, uris = uris, index = savedIdx, folderLabel = label)
+                val hiddenArr = root.optJSONArray("hiddenPaths")
+                val hidden = HashSet<String>()
+                if (hiddenArr != null) {
+                    for (i in 0 until hiddenArr.length()) {
+                        val hp = hiddenArr.optString(i)
+                        if (hp.isNotBlank()) hidden.add(hp)
+                    }
+                }
+                SavedQueue(
+                    paths = paths,
+                    uris = uris,
+                    index = savedIdx,
+                    folderLabel = label,
+                    hiddenPaths = hidden
+                )
             } catch (_: Throwable) {
                 null
             }
@@ -184,12 +199,14 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
             paths: List<String>,
             uris: List<String>,
             index: Int,
-            folderLabel: String
+            folderLabel: String,
+            hiddenPaths: Set<String> = emptySet()
         ) {
             if (paths.isEmpty()) return
             val appCtx = context.applicationContext
             val pathsCopy = paths.toList()
             val urisCopy = uris.toList()
+            val hiddenCopy = hiddenPaths.toList()
             val safeIdx = index.coerceIn(0, pathsCopy.lastIndex)
             Thread {
                 try {
@@ -198,6 +215,9 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
                         put("folderLabel", folderLabel)
                         put("paths", JSONArray(pathsCopy))
                         put("uris", JSONArray(urisCopy))
+                        if (hiddenCopy.isNotEmpty()) {
+                            put("hiddenPaths", JSONArray(hiddenCopy))
+                        }
                     }
                     val target = File(appCtx.filesDir, QUEUE_FILE_NAME)
                     val tmp = File(appCtx.filesDir, "$QUEUE_FILE_NAME.tmp")
@@ -278,6 +298,7 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
     private var hasAudioFocus = false
     private var playlist: List<File> = emptyList()
     private var playlistUris: List<Uri?> = emptyList()
+    private val hiddenPaths = mutableSetOf<String>()
     private val uriLookupCache = mutableMapOf<String, Uri?>()
     private var index = -1
     private var folderLabel: String = ""
@@ -530,13 +551,15 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
                     playlistUris = paths.mapIndexed { i, _ ->
                         uriStrings?.getOrNull(i)?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
                     }
+                    hiddenPaths.clear()
                     index = idx.coerceIn(0, playlist.size - 1)
                     writeSavedQueueAsync(
                         context = applicationContext,
                         paths = paths,
                         uris = playlistUris.map { it?.toString().orEmpty() },
                         index = index,
-                        folderLabel = folderLabel
+                        folderLabel = folderLabel,
+                        hiddenPaths = hiddenPaths
                     )
                     startPlayback(initialSeekMs = seekMs)
                 }
@@ -657,8 +680,72 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
         }
     }
 
+    fun isHidden(path: String): Boolean = path in hiddenPaths
+
+    fun hiddenPathsSnapshot(): Set<String> = hiddenPaths.toSet()
+
+    fun toggleHidden(targetIndex: Int): Boolean {
+        val file = playlist.getOrNull(targetIndex) ?: return false
+        val path = file.absolutePath
+        val nowHidden = if (hiddenPaths.contains(path)) {
+            hiddenPaths.remove(path)
+            false
+        } else {
+            hiddenPaths.add(path)
+            true
+        }
+        persistQueueState()
+        notifyStateChanged()
+        return nowHidden
+    }
+
+    fun unhideAll() {
+        if (hiddenPaths.isEmpty()) return
+        hiddenPaths.clear()
+        persistQueueState()
+        notifyStateChanged()
+    }
+
+    fun moveQueueItem(from: Int, to: Int): Boolean {
+        if (from == to || from !in playlist.indices || to !in playlist.indices) return false
+        val mutableFiles = playlist.toMutableList()
+        val mutableUris = playlistUris.toMutableList()
+        while (mutableUris.size < mutableFiles.size) mutableUris.add(null)
+        val movedFile = mutableFiles.removeAt(from)
+        val movedUri = mutableUris.removeAt(from)
+        mutableFiles.add(to, movedFile)
+        mutableUris.add(to, movedUri)
+        playlist = mutableFiles
+        playlistUris = mutableUris
+        index = when {
+            index == from -> to
+            from < index && to >= index -> index - 1
+            from > index && to <= index -> index + 1
+            else -> index
+        }
+        persistQueueState()
+        notifyStateChanged()
+        return true
+    }
+
+    private fun persistQueueState() {
+        if (playlist.isEmpty() || index !in playlist.indices) return
+        writeSavedQueueAsync(
+            context = applicationContext,
+            paths = playlist.map { it.absolutePath },
+            uris = playlistUris.map { it?.toString().orEmpty() },
+            index = index,
+            folderLabel = folderLabel,
+            hiddenPaths = hiddenPaths
+        )
+    }
+
     fun playAtIndex(targetIndex: Int) {
         if (targetIndex in playlist.indices) {
+            val file = playlist[targetIndex]
+            if (hiddenPaths.remove(file.absolutePath)) {
+                persistQueueState()
+            }
             index = targetIndex
             startPlayback()
         }
@@ -719,6 +806,8 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
                     externalTitle = ""
                     playlist = saved.paths.map { File(it) }
                     playlistUris = saved.uris.map { u -> u.takeIf { it.isNotBlank() }?.let { Uri.parse(it) } }
+                    hiddenPaths.clear()
+                    hiddenPaths.addAll(saved.hiddenPaths)
                     index = saved.index.coerceIn(0, playlist.lastIndex)
                     folderLabel = saved.folderLabel
                     val seek = getLastPlayed(applicationContext)?.takeIf {
@@ -745,20 +834,39 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
         updateNotification()
     }
 
+    private fun findNextPlayableIndex(fromIndex: Int, wrap: Boolean): Int {
+        if (playlist.isEmpty()) return -1
+        for (step in 1..playlist.size) {
+            val raw = fromIndex + step
+            val candidate = if (raw < playlist.size) raw else if (wrap) raw % playlist.size else return -1
+            if (playlist[candidate].absolutePath !in hiddenPaths) return candidate
+        }
+        return -1
+    }
+
+    private fun findPrevPlayableIndex(fromIndex: Int, wrap: Boolean): Int {
+        if (playlist.isEmpty()) return -1
+        for (step in 1..playlist.size) {
+            val raw = fromIndex - step
+            val candidate = if (raw >= 0) raw else if (wrap) (raw % playlist.size + playlist.size) % playlist.size else return -1
+            if (playlist[candidate].absolutePath !in hiddenPaths) return candidate
+        }
+        return -1
+    }
+
     fun playNext() {
         if (playlist.isEmpty()) return
         if (shuffleEnabled && playlist.size > 1) {
-            var next = Random.nextInt(playlist.size)
-            if (next == index) next = (index + 1) % playlist.size
-            index = next
+            val eligible = playlist.indices.filter { playlist[it].absolutePath !in hiddenPaths }
+            if (eligible.isEmpty()) return
+            val others = eligible.filter { it != index }
+            index = if (others.isNotEmpty()) others[Random.nextInt(others.size)] else eligible.first()
             startPlayback()
             return
         }
-        if (index + 1 < playlist.size) {
-            index++
-            startPlayback()
-        } else if (repeatMode == RepeatMode.ALL) {
-            index = 0
+        val next = findNextPlayableIndex(index, wrap = repeatMode == RepeatMode.ALL)
+        if (next >= 0) {
+            index = next
             startPlayback()
         }
     }
@@ -769,11 +877,9 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
             seekTo(0)
             return
         }
-        if (index > 0) {
-            index--
-            startPlayback()
-        } else if (repeatMode == RepeatMode.ALL) {
-            index = playlist.lastIndex
+        val prev = findPrevPlayableIndex(index, wrap = repeatMode == RepeatMode.ALL)
+        if (prev >= 0) {
+            index = prev
             startPlayback()
         } else {
             seekTo(0)
@@ -799,7 +905,8 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
                 paths = playlist.map { it.absolutePath },
                 uris = playlistUris.map { it?.toString().orEmpty() },
                 index = index,
-                folderLabel = folderLabel
+                folderLabel = folderLabel,
+                hiddenPaths = hiddenPaths
             )
         }
     }
@@ -1249,11 +1356,14 @@ class PlayerService : Service(), MediaPlayer.OnCompletionListener,
             RepeatMode.OFF -> {
                 if (shuffleEnabled && playlist.size > 1) {
                     playNext()
-                } else if (index + 1 < playlist.size) {
-                    index++
-                    startPlayback()
                 } else {
-                    stopPlayback()
+                    val next = findNextPlayableIndex(index, wrap = false)
+                    if (next >= 0) {
+                        index = next
+                        startPlayback()
+                    } else {
+                        stopPlayback()
+                    }
                 }
             }
         }

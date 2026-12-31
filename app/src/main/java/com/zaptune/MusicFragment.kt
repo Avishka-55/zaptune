@@ -33,6 +33,7 @@ import android.text.TextUtils
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -55,6 +56,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.zaptune.youtube.DownloadSheetHelper
@@ -1840,9 +1842,11 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     // ---- Custom Dark Up Next Queue Bottom Sheet (Local + YouTube) ----
 
     private data class QueueRowItem(
+        val id: String,
         val title: String,
         val subtitle: String,
-        val isCurrent: Boolean
+        val isCurrent: Boolean,
+        val isHidden: Boolean
     )
 
     private fun showQueueDialog() {
@@ -1856,6 +1860,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                     return
                 }
                 val curIdx = svc.currentIndex()
+                val hiddenSet = svc.hiddenPathsSnapshot()
                 val rows = list.mapIndexed { idx, file ->
                     val meta = tracksByPath[file.absolutePath]
                     val sub = buildString {
@@ -1865,20 +1870,26 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                         if (dur > 0L) append(" · ${formatTime(dur.toInt())}")
                     }
                     QueueRowItem(
+                        id = file.absolutePath,
                         title = file.nameWithoutExtension,
                         subtitle = sub,
-                        isCurrent = idx == curIdx
+                        isCurrent = idx == curIdx,
+                        isHidden = file.absolutePath in hiddenSet
                     )
-                }
+                }.toMutableList()
                 showStyledQueueSheet(
                     ctx = ctx,
                     heading = "Up Next",
                     rows = rows,
-                    currentIndex = curIdx
-                ) { which ->
-                    svc.playAtIndex(which)
-                    updatePlayerUi()
-                }
+                    currentIndex = curIdx,
+                    onPick = { which ->
+                        svc.playAtIndex(which)
+                        updatePlayerUi()
+                    },
+                    onToggleHidden = { which -> svc.toggleHidden(which) },
+                    onUnhideAll = { svc.unhideAll() },
+                    onMove = { from, to -> svc.moveQueueItem(from, to) }
+                )
             }
             ActiveSource.YOUTUBE -> {
                 val ytState = YouTubePlaybackService.currentState
@@ -1887,6 +1898,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                     Toast.makeText(ctx, "YouTube queue is empty", Toast.LENGTH_SHORT).show()
                     return
                 }
+                val ytSvc = YouTubePlaybackService.instance
                 val curIdx = ytState.queueIndex
                 val rows = q.mapIndexed { idx, item ->
                     val sub = buildString {
@@ -1896,19 +1908,29 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                         if (item.duration.isNotBlank()) append(" · ${item.duration}")
                     }
                     QueueRowItem(
+                        id = item.id,
                         title = item.title,
                         subtitle = sub,
-                        isCurrent = idx == curIdx
+                        isCurrent = idx == curIdx,
+                        isHidden = ytSvc?.isQueueItemHidden(item.id) == true
                     )
-                }
+                }.toMutableList()
                 showStyledQueueSheet(
                     ctx = ctx,
                     heading = "YouTube Queue",
                     rows = rows,
-                    currentIndex = curIdx
-                ) { which ->
-                    YouTubePlaybackService.instance?.playQueue(q, which, audioOnly = ytState.isAudioOnly)
-                }
+                    currentIndex = curIdx,
+                    onPick = { which ->
+                        ytSvc?.playQueueIndex(which)
+                            ?: YouTubePlaybackService.instance?.playQueue(q, which, audioOnly = ytState.isAudioOnly)
+                    },
+                    onToggleHidden = { which ->
+                        val itemId = rows.getOrNull(which)?.id ?: return@showStyledQueueSheet false
+                        ytSvc?.toggleQueueItemHidden(itemId) ?: false
+                    },
+                    onUnhideAll = { ytSvc?.unhideAllQueueItems() },
+                    onMove = { from, to -> ytSvc?.moveQueueItem(from, to) ?: false }
+                )
             }
             ActiveSource.NONE -> {
                 Toast.makeText(ctx, "Nothing in queue", Toast.LENGTH_SHORT).show()
@@ -1919,13 +1941,17 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private fun showStyledQueueSheet(
         ctx: Context,
         heading: String,
-        rows: List<QueueRowItem>,
+        rows: MutableList<QueueRowItem>,
         currentIndex: Int,
-        onPick: (Int) -> Unit
+        onPick: (Int) -> Unit,
+        onToggleHidden: (Int) -> Boolean,
+        onUnhideAll: () -> Unit,
+        onMove: (Int, Int) -> Boolean
     ) {
         val dp = ctx.resources.displayMetrics.density
         fun d(v: Int) = (v * dp).toInt()
-        val orange = ContextCompat.getColor(ctx, R.color.zaptune_orange)
+        val orange = ZapThemeManager.activeAccent(ctx)
+        val secondary = ZapThemeManager.activeSecondaryAccent(ctx)
 
         val dialog = DarkBottomSheet.createDialog(ctx)
         val root = DarkBottomSheet.createContainer(ctx, horizontalPadDp = 16)
@@ -1950,8 +1976,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
         })
-        titleWrap.addView(TextView(ctx).apply {
-            text = "${rows.size} tracks"
+        val countBadge = TextView(ctx).apply {
             textSize = 11.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(orange)
@@ -1964,36 +1989,82 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { marginStart = d(8) }
-        })
+        }
+        val unhideAllBtn = TextView(ctx).apply {
+            text = "Unhide all"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = ZapThemeManager.makeAccentPillDrawable(dp, orange, secondary, 12f)
+            setPadding(d(10), d(4), d(10), d(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = d(8) }
+        }
+        fun refreshCountBadge() {
+            val hiddenCount = rows.count { it.isHidden }
+            countBadge.text = if (hiddenCount > 0) {
+                "${rows.size} · $hiddenCount hidden"
+            } else {
+                "${rows.size} tracks"
+            }
+            unhideAllBtn.visibility = if (hiddenCount > 0) View.VISIBLE else View.GONE
+        }
+        titleWrap.addView(countBadge)
         header.addView(titleWrap)
+        header.addView(unhideAllBtn)
         header.addView(buildSheetCloseButton(ctx, dp) { dialog.dismiss() })
         root.addView(header)
 
-        // Queue RecyclerView
-        val maxListHeight = (ctx.resources.displayMetrics.heightPixels * 0.56f).toInt()
+        // Small hint row
+        root.addView(TextView(ctx).apply {
+            text = "Drag ≡ to reorder · Tap eye to hide/skip from playing"
+            textSize = 11f
+            setTextColor(Color.parseColor("#7E84A2"))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = d(8) }
+        })
+
+        // Queue RecyclerView with drag handle reordering + hide/unhide toggle
+        val maxListHeight = (ctx.resources.displayMetrics.heightPixels * 0.54f).toInt()
         val rv = RecyclerView(ctx).apply {
             layoutManager = LinearLayoutManager(ctx)
             overScrollMode = View.OVER_SCROLL_NEVER
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                minOf(maxListHeight, d(rows.size * 58 + 12))
+                minOf(maxListHeight, d(rows.size * 60 + 12))
             )
         }
-        rv.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+        class QueueRowHolder(
+            val row: LinearLayout,
+            val badge: TextView,
+            val titleView: TextView,
+            val subView: TextView,
+            val eyeBtn: ImageView,
+            val dragHandle: ImageView
+        ) : RecyclerView.ViewHolder(row)
+
+        lateinit var touchHelper: ItemTouchHelper
+        lateinit var queueAdapter: RecyclerView.Adapter<QueueRowHolder>
+
+        queueAdapter = object : RecyclerView.Adapter<QueueRowHolder>() {
             override fun getItemCount(): Int = rows.size
 
-            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): QueueRowHolder {
                 val row = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(d(12), d(9), d(12), d(9))
+                    setPadding(d(10), d(8), d(6), d(8))
                     layoutParams = RecyclerView.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = d(6) }
                 }
                 val indexBadge = TextView(ctx).apply {
-                    id = View.generateViewId()
                     gravity = Gravity.CENTER
                     textSize = 12f
                     setTypeface(null, Typeface.BOLD)
@@ -2006,61 +2077,168 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 }
                 val titleView = TextView(ctx).apply {
-                    id = View.generateViewId()
                     textSize = 13.5f
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 val subView = TextView(ctx).apply {
-                    id = View.generateViewId()
                     textSize = 11.5f
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
                 col.addView(titleView)
                 col.addView(subView)
-                row.addView(indexBadge)
-                row.addView(col)
-                row.tag = Triple(indexBadge, titleView, subView)
-                return object : RecyclerView.ViewHolder(row) {}
-            }
 
-            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-                val item = rows[position]
-                val row = holder.itemView as LinearLayout
-                val views = row.tag as Triple<*, *, *>
-                val badge = views.first as TextView
-                val titleView = views.second as TextView
-                val subView = views.third as TextView
-
-                row.background = GradientDrawable().apply {
-                    cornerRadius = 12 * dp
-                    if (item.isCurrent) {
-                        setColor(Color.parseColor("#2B1E1B"))
-                        setStroke(d(1), Color.parseColor("#66FF6B35"))
-                    } else {
-                        setColor(Color.parseColor("#202236"))
+                val eyeBtn = ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    setPadding(d(7), d(7), d(7), d(7))
+                    contentDescription = "Hide or unhide from queue"
+                    layoutParams = LinearLayout.LayoutParams(d(34), d(34)).apply {
+                        marginStart = d(4)
                     }
                 }
-                badge.text = if (item.isCurrent) "▶" else "${position + 1}"
-                badge.setTextColor(if (item.isCurrent) Color.WHITE else Color.parseColor("#9DA2BD"))
-                badge.background = GradientDrawable().apply {
+                val dragHandle = ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    setImageResource(R.drawable.ic_drag_handle)
+                    setColorFilter(Color.parseColor("#7D83A1"))
+                    setPadding(d(6), d(7), d(6), d(7))
+                    contentDescription = "Drag to reorder"
+                    layoutParams = LinearLayout.LayoutParams(d(32), d(34))
+                }
+
+                row.addView(indexBadge)
+                row.addView(col)
+                row.addView(eyeBtn)
+                row.addView(dragHandle)
+                return QueueRowHolder(row, indexBadge, titleView, subView, eyeBtn, dragHandle)
+            }
+
+            override fun onBindViewHolder(holder: QueueRowHolder, position: Int) {
+                val item = rows[position]
+                holder.row.alpha = if (item.isHidden) 0.48f else 1f
+                holder.row.background = GradientDrawable().apply {
+                    cornerRadius = 12 * dp
+                    when {
+                        item.isCurrent -> {
+                            setColor(Color.parseColor("#2B1E1B"))
+                            setStroke(d(1), orange)
+                        }
+                        item.isHidden -> {
+                            setColor(Color.parseColor("#181A2B"))
+                        }
+                        else -> {
+                            setColor(Color.parseColor("#202236"))
+                        }
+                    }
+                }
+                holder.badge.text = if (item.isCurrent) "▶" else "${position + 1}"
+                holder.badge.setTextColor(if (item.isCurrent) Color.WHITE else Color.parseColor("#9DA2BD"))
+                holder.badge.background = GradientDrawable().apply {
                     cornerRadius = 14 * dp
                     setColor(if (item.isCurrent) orange else Color.parseColor("#292C44"))
                 }
-                titleView.text = item.title
-                titleView.setTextColor(if (item.isCurrent) Color.WHITE else Color.parseColor("#E6E8F4"))
-                titleView.setTypeface(null, if (item.isCurrent) Typeface.BOLD else Typeface.NORMAL)
+                holder.titleView.text = item.title
+                holder.titleView.setTextColor(if (item.isCurrent) Color.WHITE else Color.parseColor("#E6E8F4"))
+                holder.titleView.setTypeface(null, if (item.isCurrent) Typeface.BOLD else Typeface.NORMAL)
 
-                subView.text = item.subtitle
-                subView.setTextColor(if (item.isCurrent) orange else Color.parseColor("#8F95B2"))
+                holder.subView.text = if (item.isHidden) {
+                    "Hidden · won't play"
+                } else {
+                    item.subtitle
+                }
+                holder.subView.setTextColor(
+                    when {
+                        item.isHidden -> Color.parseColor("#F59E0B")
+                        item.isCurrent -> orange
+                        else -> Color.parseColor("#8F95B2")
+                    }
+                )
 
-                row.setOnClickListener {
+                holder.eyeBtn.setImageResource(if (item.isHidden) R.drawable.ic_eye_off else R.drawable.ic_eye_on)
+                holder.eyeBtn.setColorFilter(
+                    if (item.isHidden) Color.parseColor("#F59E0B") else Color.parseColor("#9DA2BD")
+                )
+                holder.eyeBtn.setOnClickListener {
+                    val pos = holder.bindingAdapterPosition
+                    if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
+                    val nowHidden = onToggleHidden(pos)
+                    rows[pos] = rows[pos].copy(isHidden = nowHidden)
+                    queueAdapter.notifyItemChanged(pos)
+                    refreshCountBadge()
+                }
+                holder.dragHandle.setOnTouchListener { v, event ->
+                    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                        v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        touchHelper.startDrag(holder)
+                    }
+                    false
+                }
+                holder.row.setOnClickListener {
+                    val pos = holder.bindingAdapterPosition
+                    if (pos == RecyclerView.NO_POSITION) return@setOnClickListener
                     dialog.dismiss()
-                    onPick(position)
+                    onPick(pos)
                 }
             }
         }
+
+        unhideAllBtn.setOnClickListener {
+            onUnhideAll()
+            for (i in rows.indices) {
+                if (rows[i].isHidden) rows[i] = rows[i].copy(isHidden = false)
+            }
+            queueAdapter.notifyDataSetChanged()
+            refreshCountBadge()
+        }
+
+        val callback = object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+            0
+        ) {
+            override fun isLongPressDragEnabled(): Boolean = false
+
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                val from = viewHolder.bindingAdapterPosition
+                val to = target.bindingAdapterPosition
+                if (from == RecyclerView.NO_POSITION || to == RecyclerView.NO_POSITION || from == to) {
+                    return false
+                }
+                val moved = rows.removeAt(from)
+                rows.add(to, moved)
+                onMove(from, to)
+                queueAdapter.notifyItemMoved(from, to)
+                return true
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+
+            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(viewHolder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                    viewHolder.itemView.scaleX = 1.02f
+                    viewHolder.itemView.scaleY = 1.02f
+                    viewHolder.itemView.elevation = 10f * dp
+                }
+            }
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.scaleX = 1f
+                viewHolder.itemView.scaleY = 1f
+                viewHolder.itemView.elevation = 0f
+                // Refresh index numbers after drop so 1, 2, 3... stay accurate.
+                queueAdapter.notifyItemRangeChanged(0, rows.size)
+            }
+        }
+        touchHelper = ItemTouchHelper(callback)
+        touchHelper.attachToRecyclerView(rv)
+        rv.adapter = queueAdapter
+        refreshCountBadge()
+
         if (currentIndex in rows.indices) {
             (rv.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(
                 (currentIndex - 1).coerceAtLeast(0),

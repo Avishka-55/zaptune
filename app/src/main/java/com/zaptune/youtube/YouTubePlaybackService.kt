@@ -107,6 +107,7 @@ class YouTubePlaybackService : MediaSessionService() {
     private val prebufferExecutor = Executors.newSingleThreadExecutor()
 
     private val queue = mutableListOf<YtItem>()
+    private val hiddenVideoIds = mutableSetOf<String>()
     private val playedVideoIds = mutableSetOf<String>()
     private var queueIndex = -1
     private var fetchingAutoNext = false
@@ -769,9 +770,58 @@ class YouTubePlaybackService : MediaSessionService() {
         saveCurrentProgress()
         queue.clear()
         queue.addAll(videos)
+        hiddenVideoIds.clear()
         queueIndex = startIndex.coerceIn(0, queue.lastIndex)
         isAudioOnly = audioOnly
         loadAtIndex(queueIndex)
+    }
+
+    fun isQueueItemHidden(videoId: String): Boolean = videoId in hiddenVideoIds
+
+    fun unhideQueueItem(videoId: String) {
+        if (hiddenVideoIds.remove(videoId)) {
+            broadcastState()
+        }
+    }
+
+    fun playQueueIndex(targetIndex: Int) {
+        if (targetIndex !in queue.indices) return
+        saveCurrentProgress()
+        hiddenVideoIds.remove(queue[targetIndex].id)
+        queueIndex = targetIndex
+        loadAtIndex(queueIndex, startFromBeginning = true)
+    }
+
+    fun toggleQueueItemHidden(videoId: String): Boolean {
+        val nowHidden = if (hiddenVideoIds.contains(videoId)) {
+            hiddenVideoIds.remove(videoId)
+            false
+        } else {
+            hiddenVideoIds.add(videoId)
+            true
+        }
+        broadcastState()
+        return nowHidden
+    }
+
+    fun unhideAllQueueItems() {
+        if (hiddenVideoIds.isEmpty()) return
+        hiddenVideoIds.clear()
+        broadcastState()
+    }
+
+    fun moveQueueItem(from: Int, to: Int): Boolean {
+        if (from == to || from !in queue.indices || to !in queue.indices) return false
+        val moved = queue.removeAt(from)
+        queue.add(to, moved)
+        queueIndex = when {
+            queueIndex == from -> to
+            from < queueIndex && to >= queueIndex -> queueIndex - 1
+            from > queueIndex && to <= queueIndex -> queueIndex + 1
+            else -> queueIndex
+        }
+        broadcastState()
+        return true
     }
 
     fun addToQueue(item: YtItem) {
@@ -805,9 +855,13 @@ class YouTubePlaybackService : MediaSessionService() {
     }
 
     fun playNext(): Boolean {
-        if (queueIndex + 1 in queue.indices) {
+        var candidate = queueIndex + 1
+        while (candidate in queue.indices && queue[candidate].id in hiddenVideoIds) {
+            candidate++
+        }
+        if (candidate in queue.indices) {
             saveCurrentProgress()
-            queueIndex++
+            queueIndex = candidate
             loadAtIndex(queueIndex, startFromBeginning = true)
             return true
         }
@@ -823,9 +877,13 @@ class YouTubePlaybackService : MediaSessionService() {
                     fetchingAutoNext = false
                     if (gen != loadGeneration) return@post
                     val added = appendRelatedToQueue(related)
-                    if (added > 0 && queueIndex + 1 in queue.indices) {
+                    var nextIdx = queueIndex + 1
+                    while (nextIdx in queue.indices && queue[nextIdx].id in hiddenVideoIds) {
+                        nextIdx++
+                    }
+                    if (added > 0 && nextIdx in queue.indices) {
                         saveCurrentProgress()
-                        queueIndex++
+                        queueIndex = nextIdx
                         loadAtIndex(queueIndex, startFromBeginning = true)
                     }
                 }
@@ -841,9 +899,13 @@ class YouTubePlaybackService : MediaSessionService() {
             p.seekTo(0L)
             return true
         }
-        if (queueIndex - 1 in queue.indices) {
+        var candidate = queueIndex - 1
+        while (candidate in queue.indices && queue[candidate].id in hiddenVideoIds) {
+            candidate--
+        }
+        if (candidate in queue.indices) {
             saveCurrentProgress()
-            queueIndex--
+            queueIndex = candidate
             loadAtIndex(queueIndex, startFromBeginning = true)
             return true
         }
