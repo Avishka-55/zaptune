@@ -215,6 +215,15 @@ object InstagramMediaExtractor {
 
     fun extensionForUrl(url: String, isVideo: Boolean): String {
         if (isVideo) return "mp4"
+        // Instagram CDN often keeps ".png" in the path while transcoding via ?stp=dst-jpg / dst-webp
+        val stp = try {
+            Uri.parse(url).getQueryParameter("stp")?.lowercase(Locale.US).orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        if (stp.contains("dst-jpg") || stp.contains("dst-jpeg")) return "jpg"
+        if (stp.contains("dst-webp")) return "webp"
+        if (stp.contains("dst-png")) return "png"
         val path = try {
             Uri.parse(url).path?.lowercase(Locale.US).orEmpty()
         } catch (_: Exception) {
