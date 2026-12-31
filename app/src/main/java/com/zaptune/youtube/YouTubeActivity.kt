@@ -1827,6 +1827,9 @@ class YouTubeActivity : AppCompatActivity() {
                     }
                     if (currentTab == Tab.EXPLORE && openPlaylist == null) {
                         showItems(lastExploreItems, "Search above to find any YouTube video or playlist")
+                        if (forceNetworkRefresh) {
+                            scrollFeedToTop(animate = false)
+                        }
                     }
                 } else {
                     exploreContinuation = page.continuationToken
@@ -1963,8 +1966,29 @@ class YouTubeActivity : AppCompatActivity() {
         }
         if (currentTab == Tab.EXPLORE && openPlaylist == null) {
             showItems(lastExploreItems, "Search above to find any YouTube video or playlist")
-            recycler.smoothScrollToPosition(0)
-            showCollapsibleHeader(animate = true)
+            scrollFeedToTop(animate = true)
+        }
+    }
+
+    private fun scrollFeedToTop(animate: Boolean) {
+        showCollapsibleHeader(animate = true)
+        recycler.post {
+            if (isFinishing || isDestroyed) return@post
+            val lm = recycler.layoutManager as? LinearLayoutManager
+            if (lm != null && !animate) {
+                lm.scrollToPositionWithOffset(0, 0)
+            } else if (animate) {
+                recycler.smoothScrollToPosition(0)
+                recycler.postDelayed({
+                    if (!isFinishing && !isDestroyed && recycler.canScrollVertically(-1) &&
+                        ((recycler.layoutManager as? LinearLayoutManager)?.findFirstVisibleItemPosition() ?: 0) <= 2
+                    ) {
+                        (recycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
+                    }
+                }, 260L)
+            } else {
+                recycler.scrollToPosition(0)
+            }
         }
     }
 
@@ -2111,7 +2135,7 @@ class YouTubeActivity : AppCompatActivity() {
                     musicLoadedAccountKey = accountKey
                     if (currentTab == Tab.MUSIC && openPlaylist == null) {
                         showItems(musicItems, "No music recommendations found")
-                        if (forceNetworkRefresh) recycler.smoothScrollToPosition(0)
+                        if (forceNetworkRefresh) scrollFeedToTop(animate = false)
                     }
                 }
             }
