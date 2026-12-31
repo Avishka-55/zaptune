@@ -2138,7 +2138,16 @@ object YouTubeInnerTube {
         // promoting whichever client succeeded on this VPN/network generation to #1!
         val currentNetGen = com.zaptune.ZapTuneApp.networkGeneration
         val baseOrder = if (authHeaders != null) {
-            YouTubeRuntimeConfig.current.signedInV8Order
+            if (com.zaptune.ZapTuneApp.isVpnActive) {
+                YouTubeRuntimeConfig.current.signedInV8Order
+            } else {
+                // Off-VPN: try no-PO-token TV clients first for instant startup
+                // (same speed as guest); automatically falls back to WEB_CREATOR /
+                // MWEB / WEB_REMIX if a video or router-level VPN rejects TV clients.
+                val full = YouTubeRuntimeConfig.current.signedInV8Order
+                val fastNoPot = listOf("TV_SAMSUNG", "TV_API").filter { it in full }
+                fastNoPot + full.filterNot { it in fastNoPot }
+            }
         } else {
             YouTubeRuntimeConfig.current.guestV8Order
         }

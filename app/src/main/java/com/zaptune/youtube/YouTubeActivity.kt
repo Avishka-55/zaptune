@@ -287,16 +287,18 @@ class YouTubeActivity : AppCompatActivity() {
         // so VPN and signed-in playback resolve HD streams immediately on tap.
         YouTubeJsSolver.prewarmInBackground(applicationContext)
         // After the first UI frame renders, silently warm ExoPlayer, SimpleCache,
-        // and (when signed in) BotGuard Waa + ytcfg so the very first video tap
-        // skips 2-5s of cold startup even without a VPN.
+        // and ytcfg (+ BotGuard Waa only when VPN is active, since off-VPN tries
+        // fast no-PO-token TV_SAMSUNG first) so the first video tap starts immediately.
         recycler.post {
             if (isFinishing || isDestroyed) return@post
             val appCtx = applicationContext
             YouTubePlaybackService.prewarmMediaCacheAsync(appCtx)
             YouTubePlaybackService.prewarmService(appCtx)
             if (WebViewCookieSync.isSignedInFast(appCtx)) {
-                YouTubePoTokenProvider.prewarmInBackground(appCtx)
                 YouTubeSessionConfig.prewarmInBackground()
+                if (ZapTuneApp.isVpnActive) {
+                    YouTubePoTokenProvider.prewarmInBackground(appCtx)
+                }
             }
         }
 
