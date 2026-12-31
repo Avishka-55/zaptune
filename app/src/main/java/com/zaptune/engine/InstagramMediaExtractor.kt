@@ -265,41 +265,64 @@ object InstagramMediaExtractor {
     }
 
     private fun fetchEmbedCaptioned(shortcode: String, canonicalUrl: String): LayerOutcome {
-        return try {
-            val embedUrl = "https://www.instagram.com/p/$shortcode/embed/captioned/"
-            val req = Request.Builder()
-                .url(embedUrl)
-                .header("User-Agent", DESKTOP_UA)
-                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-                .header("Accept-Language", "en-US,en;q=0.9")
-                .build()
-            YouTubeSessionConfig.anonymousOkHttpClient.newCall(req).execute().use { resp ->
-                if (resp.code == 429) return LayerOutcome(rateLimited = true)
-                val finalUrl = resp.request.url.toString()
-                if (finalUrl.contains("/accounts/login", ignoreCase = true)) {
-                    return LayerOutcome(requiresLogin = true)
-                }
-                val html = resp.body?.string().orEmpty()
-                if (html.isBlank()) return LayerOutcome()
+        val embedUrl = "https://www.instagram.com/p/$shortcode/embed/captioned/"
+        val headerProfiles = listOf(
+            // Profile 1: Cross-site iframe navigation (returns full contextJSON + all carousel slides)
+            mapOf(
+                "User-Agent" to DESKTOP_UA,
+                "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language" to "en-US,en;q=0.9",
+                "Sec-Fetch-Dest" to "iframe",
+                "Sec-Fetch-Mode" to "navigate",
+                "Sec-Fetch-Site" to "cross-site"
+            ),
+            // Profile 2: Minimal UA fallback (also serves embed HTML if iframe headers ever change)
+            mapOf(
+                "User-Agent" to "Mozilla/5.0",
+                "Accept" to "text/html,*/*;q=0.8",
+                "Accept-Language" to "en-US,en;q=0.9"
+            )
+        )
+        var sawLogin = false
+        var sawRateLimit = false
+        for (headers in headerProfiles) {
+            try {
+                val reqBuilder = Request.Builder().url(embedUrl)
+                headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+                YouTubeSessionConfig.anonymousOkHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                    if (resp.code == 429) {
+                        sawRateLimit = true
+                        return@use
+                    }
+                    val finalUrl = resp.request.url.toString()
+                    if (finalUrl.contains("/accounts/login", ignoreCase = true)) {
+                        sawLogin = true
+                        return@use
+                    }
+                    val html = resp.body?.string().orEmpty()
+                    if (html.isBlank()) return@use
 
-                val parsedFromContext = parseEmbedContextJson(html, shortcode, canonicalUrl)
-                if (parsedFromContext != null && parsedFromContext.items.isNotEmpty()) {
-                    return LayerOutcome(post = parsedFromContext)
-                }
+                    val parsedFromContext = parseEmbedContextJson(html, shortcode, canonicalUrl)
+                    if (parsedFromContext != null && parsedFromContext.items.isNotEmpty()) {
+                        return LayerOutcome(post = parsedFromContext)
+                    }
 
-                val parsedFromHtml = parseEmbedHtmlFallback(html, shortcode, canonicalUrl)
-                if (parsedFromHtml != null && parsedFromHtml.items.isNotEmpty()) {
-                    return LayerOutcome(post = parsedFromHtml)
-                }
+                    val parsedFromHtml = parseEmbedHtmlFallback(html, shortcode, canonicalUrl)
+                    if (parsedFromHtml != null && parsedFromHtml.items.isNotEmpty()) {
+                        return LayerOutcome(post = parsedFromHtml)
+                    }
 
-                val loginHint = html.contains("EmbedIsBroken", ignoreCase = false) ||
-                    html.contains("This post is private", ignoreCase = true) ||
-                    html.contains("login_and_signup_page", ignoreCase = true)
-                LayerOutcome(requiresLogin = loginHint)
+                    if (html.contains("EmbedIsBroken", ignoreCase = false) ||
+                        html.contains("This post is private", ignoreCase = true) ||
+                        html.contains("login_and_signup_page", ignoreCase = true)
+                    ) {
+                        sawLogin = true
+                    }
+                }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
-            LayerOutcome()
         }
+        return LayerOutcome(requiresLogin = sawLogin, rateLimited = sawRateLimit)
     }
 
     private fun parseEmbedContextJson(html: String, shortcode: String, canonicalUrl: String): Post? {
@@ -784,8 +807,41 @@ object InstagramMediaExtractor {
     }
 
     private fun extractJsonStringField(text: String, key: String): String? {
-        val pattern = Regex(""""$key"\s*:\s*"((?:\\.|[^"\\])*)"""")
-        return pattern.find(text)?.groupValues?.getOrNull(1)
+        // Linear O(n) scanner avoids regex backtracking / StackOverflowError on large contextJSON payloads.
+        val needle = "\"$key\""
+        var searchFrom = 0
+        while (searchFrom < text.length) {
+            val keyIdx = text.indexOf(needle, searchFrom)
+            if (keyIdx < 0) return null
+            var i = keyIdx + needle.length
+            while (i < text.length && text[i].isWhitespace()) i++
+            if (i >= text.length || text[i] != ':') {
+                searchFrom = keyIdx + needle.length
+                continue
+            }
+            i++
+            while (i < text.length && text[i].isWhitespace()) i++
+            if (i >= text.length || text[i] != '"') {
+                searchFrom = i
+                continue
+            }
+            val start = i + 1
+            var j = start
+            var escaped = false
+            while (j < text.length) {
+                val ch = text[j]
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    return text.substring(start, j)
+                }
+                j++
+            }
+            return null
+        }
+        return null
     }
 
     private fun unescapeJsonString(escaped: String): String {
