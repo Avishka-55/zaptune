@@ -2158,6 +2158,7 @@ object YouTubeInnerTube {
             baseOrder
         }
 
+        var lowResTvFallback: VideoStreamInfo? = null
         for (clientKey in clientOrder) {
             when (clientKey) {
                 "WEB_CREATOR" -> if (authHeaders != null) {
@@ -2246,11 +2247,22 @@ object YouTubeInnerTube {
                         ) {
                             val checked = verifyAdaptiveAudioAndVideo(parsed.info, TV_SAMSUNG_UA, origin = null)
                             if (checked != null) {
-                                preferredV8Client = currentNetGen to "TV_SAMSUNG"
-                                return ResolveResult(checked)
+                                val maxH = checked.videoStreams.maxOfOrNull { it.height } ?: 0
+                                if (maxH >= 720 || authHeaders == null) {
+                                    preferredV8Client = currentNetGen to "TV_SAMSUNG"
+                                    return ResolveResult(checked)
+                                }
+                                // Signed-in TV_SAMSUNG returned only <720p (e.g. 360p cap);
+                                // keep as safety fallback and let WEB_CREATOR / MWEB try for HD.
+                                Log.d(TAG, "TV_SAMSUNG returned max ${maxH}p for $videoId; trying next client for HD")
+                                val prevH = lowResTvFallback?.videoStreams?.maxOfOrNull { it.height } ?: 0
+                                if (lowResTvFallback == null || maxH > prevH) {
+                                    lowResTvFallback = checked
+                                }
+                            } else {
+                                Log.w(TAG, "TVHTML5 stream probe rejected (4xx/5xx) for $videoId")
+                                lastReason = "TV_SAMSUNG stream rejected"
                             }
-                            Log.w(TAG, "TVHTML5 stream probe rejected (4xx/5xx) for $videoId")
-                            lastReason = "TV_SAMSUNG stream rejected"
                         } else {
                             if (lastReason.isNullOrBlank()) lastReason = parsed.error
                             Log.d(TAG, "TVHTML5 V8 note ($videoId): ${parsed.error}")
@@ -2283,10 +2295,19 @@ object YouTubeInnerTube {
                         ) {
                             val checked = verifyAdaptiveAudioAndVideo(parsed.info, TV_API_UA, origin = null)
                             if (checked != null) {
-                                preferredV8Client = currentNetGen to "TV_API"
-                                return ResolveResult(checked)
+                                val maxH = checked.videoStreams.maxOfOrNull { it.height } ?: 0
+                                if (maxH >= 720 || authHeaders == null) {
+                                    preferredV8Client = currentNetGen to "TV_API"
+                                    return ResolveResult(checked)
+                                }
+                                Log.d(TAG, "TV_API returned max ${maxH}p for $videoId; trying next client for HD")
+                                val prevH = lowResTvFallback?.videoStreams?.maxOfOrNull { it.height } ?: 0
+                                if (lowResTvFallback == null || maxH > prevH) {
+                                    lowResTvFallback = checked
+                                }
+                            } else {
+                                Log.w(TAG, "TV_API stream probe rejected for $videoId")
                             }
-                            Log.w(TAG, "TV_API stream probe rejected for $videoId")
                         }
                     }
                 }
@@ -2315,6 +2336,10 @@ object YouTubeInnerTube {
                     }
                 }
             }
+        }
+
+        if (lowResTvFallback != null) {
+            return ResolveResult(lowResTvFallback)
         }
 
         if (includeHlsFallback) {
