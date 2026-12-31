@@ -143,6 +143,26 @@ object YouTubeSessionConfig {
     @Volatile
     private var cachedWebConfig: WebClientConfig? = null
 
+    private val prewarming = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Silently pre-fetches live `ytcfg` on a daemon thread so first V8 playback skips scraping. */
+    fun prewarmInBackground() {
+        val existing = cachedWebConfig
+        if (existing != null && !existing.isExpired() && !existing.apiKey.isNullOrBlank()) return
+        if (!prewarming.compareAndSet(false, true)) return
+        Thread({
+            try {
+                ensureWebConfig(forceRefresh = false)
+            } catch (_: Throwable) {
+            } finally {
+                prewarming.set(false)
+            }
+        }, "yt-cfg-prewarm").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     fun invalidate() {
         synchronized(lock) {
             cachedWebConfig = null

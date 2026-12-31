@@ -1992,8 +1992,9 @@ object YouTubeInnerTube {
             tier1BlockedNetGen = -1L
             preferredV8Client = null
         }
-        val authHeaders = WebViewCookieSync.buildYouTubeAuthHeaders(context)
-        val hasCookies = authHeaders != null
+        // Lazy so anonymous Step 1 (VISIONOS / ANDROID_VR) never pays WebView
+        // CookieManager IPC or cookies.txt disk I/O unless Step 2/3 is actually needed.
+        val authHeaders by lazy { WebViewCookieSync.buildYouTubeAuthHeaders(context) }
         val visitorData by lazy { ensureVisitorData() }
         var tier1Error: String? = null
         val currentNetGen = com.zaptune.ZapTuneApp.networkGeneration
@@ -2085,7 +2086,7 @@ object YouTubeInnerTube {
         onStatus?.invoke(
             when {
                 recoveryLevel >= 2 -> "Switching to fallback engine…"
-                hasCookies && !hasWarmJsSolverCache(context) -> "Preparing YouTube engine (first time only)…"
+                authHeaders != null && !hasWarmJsSolverCache(context) -> "Preparing YouTube engine (first time only)…"
                 else -> "Resolving HD stream…"
             }
         )
