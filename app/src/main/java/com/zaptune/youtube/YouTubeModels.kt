@@ -261,8 +261,8 @@ data class VideoStreamInfo(
     /**
      * Pick a video-only stream matching [targetHeight] (or highest <= targetHeight).
      * Resolves height FIRST, then:
-     * - For playback (`forDownload = false`): prefers **VP9 (`vp09`/`vp9`) -> hardware AV1 (`av01`) -> H.264 (`avc1`)**
-     *   (highest bitrate / 60fps within that tier) so streams look razor-sharp like the official YouTube app.
+     * - For playback (`forDownload = false`): prefers **hardware AV1 (`av01`, when supported) -> VP9 (`vp09`/`vp9`) -> H.264 (`avc1`)**
+     *   (highest bitrate / 60fps within that tier) for ~20-30% lower bandwidth and razor-sharp playback.
      * - For MP4 downloads (`forDownload = true`): keeps universal H.264 (`avc1`) -> VP9 -> other.
      */
     fun pickVideoStream(targetHeight: Int?, forDownload: Boolean = false): StreamFormat? {
@@ -361,7 +361,7 @@ data class VideoStreamInfo(
         val fallbackBest = group.maxByOrNull { it.bitrate }
 
         return if (preferHighQualityCodec) {
-            vp9Best ?: av1Best ?: h264Best ?: fallbackBest
+            av1Best ?: vp9Best ?: h264Best ?: fallbackBest
         } else {
             h264Best ?: vp9Best ?: fallbackBest
         }
