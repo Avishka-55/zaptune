@@ -15,6 +15,8 @@
 **Download videos, reels, audio, and playlists from 1,750+ websites on Android — paired with an ad-free YouTube client, offline Music Player with live synced lyrics, and WhatsApp Status saver.**  
 *100% on-device · Zero ads · Zero servers · Zero tracking · Works on 32-bit ARMv7 & 64-bit ARM64*
 
+🌐 **Official website:** [avishka.is-a.dev/zaptune](https://avishka.is-a.dev/zaptune/) · 📦 **APKPure:** [ZapTune – Fast Video Downloader](https://apkpure.com/zaptune-fast-video-downloader/com.zaptune)
+
 <br/>
 
 <a href="https://github.com/Avishka-55/zaptune/releases/latest">

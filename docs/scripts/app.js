@@ -5,12 +5,12 @@
   "use strict";
 
   const RELEASE_FALLBACK = {
-    version: "v1.6.3",
+    version: "v1.7.1",
     filename: "ZapTune-v1.6.3.apk",
     latestReleasePageUrl: "https://github.com/Avishka-55/zaptune/releases/latest",
-    sizeLabel: "39.5 MB (41,403,106 B)",
+    sizeLabel: "39.6 MB (41,536,059 B)",
     dateLabel: "Nov 30, 2026",
-    sha256: "afd2576e50f6418713b5c3e9474718f5b1ec24898d90043d4a51d67a173a524b",
+    sha256: "627a5402a42f66ee1cd1b6d48e2a055ac332072cd1e952251f9f0f306c172a10",
   };
 
   const MAIN_SCREENSHOTS_BASE = "https://raw.githubusercontent.com/Avishka-55/zaptune/main/screenshots";
