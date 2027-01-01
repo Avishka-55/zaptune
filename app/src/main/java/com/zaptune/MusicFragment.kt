@@ -262,6 +262,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private var draggingSeek = false
     private var isNowPlayingOpen = false
     private var isLyricsOpen = false
+    private var resetEdgeInsetsPadding: (() -> Unit)? = null
     private var lastTrack: File? = null
     private var lastArtKey: String? = null
     private var lastMetaPath: String? = null
@@ -844,6 +845,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             val fullscreen = isNowPlayingOpen || isLyricsOpen
             (activity as? MainActivity)?.setBottomNavVisible(!fullscreen)
             (activity as? MainActivity)?.setImmersivePlayerMode(fullscreen)
+            if (!fullscreen) resetEdgeInsetsPadding?.invoke()
             startActiveMonitoring()
         }
     }
@@ -867,6 +869,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         val fullscreen = isNowPlayingOpen || isLyricsOpen
         (activity as? MainActivity)?.setBottomNavVisible(!fullscreen)
         (activity as? MainActivity)?.setImmersivePlayerMode(fullscreen)
+        if (!fullscreen) resetEdgeInsetsPadding?.invoke()
     }
 
     override fun onTabUnselected() {
@@ -1501,6 +1504,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 if (!isNowPlayingOpen) {
                     (activity as? MainActivity)?.setBottomNavVisible(true)
                     (activity as? MainActivity)?.setImmersivePlayerMode(false)
+                    resetEdgeInsetsPadding?.invoke()
                 }
             }
             .start()
@@ -1890,17 +1894,13 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 if (!isLyricsOpen) {
                     (activity as? MainActivity)?.setBottomNavVisible(true)
                     (activity as? MainActivity)?.setImmersivePlayerMode(false)
+                    resetEdgeInsetsPadding?.invoke()
                 }
             }
             .start()
     }
 
     private fun installEdgeToEdgeInsetsListener(root: View) {
-        val libStart = playerLibraryContainer.paddingStart
-        val libTop = playerLibraryContainer.paddingTop
-        val libEnd = playerLibraryContainer.paddingEnd
-        val libBottom = playerLibraryContainer.paddingBottom
-
         val npTopStart = npTopBar.paddingStart
         val npTopTop = npTopBar.paddingTop
         val npTopEnd = npTopBar.paddingEnd
@@ -1922,17 +1922,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         val lyrBotEnd = lyricsBottomDeck.paddingEnd
         val lyrBotBottom = lyricsBottomDeck.paddingBottom
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val sys = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            val immersive = (activity as? MainActivity)?.isImmersivePlayerMode() == true
-            val topInset = if (immersive) sys.top else 0
-            val bottomInset = if (immersive) sys.bottom else 0
-
-            playerLibraryContainer.setPaddingRelative(
-                libStart, libTop + topInset, libEnd, libBottom + bottomInset
-            )
+        fun applyInsets(topInset: Int, bottomInset: Int) {
             npTopBar.setPaddingRelative(
                 npTopStart, npTopTop + topInset, npTopEnd, npTopBottom
             )
@@ -1950,6 +1940,18 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             )
             lyricsBottomDeck.setPaddingRelative(
                 lyrBotStart, lyrBotTop, lyrBotEnd, lyrBotBottom + bottomInset
+            )
+        }
+        resetEdgeInsetsPadding = { applyInsets(0, 0) }
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val sys = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val immersive = (activity as? MainActivity)?.isImmersivePlayerMode() == true
+            applyInsets(
+                topInset = if (immersive) sys.top else 0,
+                bottomInset = if (immersive) sys.bottom else 0
             )
             insets
         }

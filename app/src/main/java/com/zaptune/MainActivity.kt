@@ -258,6 +258,7 @@ class MainActivity : AppCompatActivity() {
             ZapThemeManager.applySystemBars(this)
         }
         ViewCompat.requestApplyInsets(win.decorView)
+        findViewById<View?>(R.id.tabContainer)?.let { ViewCompat.requestApplyInsets(it) }
     }
 
     /** Switch straight to the Music tab and deliver an audio/folder/Now-Playing intent. */
