@@ -1708,14 +1708,14 @@ class YouTubeActivity : AppCompatActivity() {
         updateSwipeRefreshEnabled()
         if (forceNetworkRefresh && lastExploreItems.isNotEmpty()) {
             swipeRefresh.isRefreshing = false
+            setLoading(false, keepSyncBar = true)
             syncProgress.visibility = View.VISIBLE
-            setLoading(false)
         } else if (keepVisibleHomeStable) {
+            setLoading(false, keepSyncBar = true)
             syncProgress.visibility = View.VISIBLE
-            setLoading(false)
         } else if (lastExploreItems.isNotEmpty() && !musicMode) {
+            setLoading(false, keepSyncBar = true)
             syncProgress.visibility = View.VISIBLE
-            setLoading(false)
         } else {
             syncProgress.visibility = View.GONE
             setLoading(true)
@@ -2103,12 +2103,12 @@ class YouTubeActivity : AppCompatActivity() {
         val hasVisibleItems = musicItems.isNotEmpty() && musicLoadedAccountKey == accountKey
         if (forceNetworkRefresh && hasVisibleItems) {
             swipeRefresh.isRefreshing = false
+            setLoading(false, keepSyncBar = true)
             syncProgress.visibility = View.VISIBLE
-            setLoading(false)
         } else if (hasVisibleItems) {
             showItems(musicItems, "No music recommendations found")
+            setLoading(false, keepSyncBar = true)
             syncProgress.visibility = View.VISIBLE
-            setLoading(false)
         } else {
             syncProgress.visibility = View.GONE
             setLoading(true)
@@ -2447,7 +2447,7 @@ class YouTubeActivity : AppCompatActivity() {
         }
     }
 
-    private fun setLoading(busy: Boolean) {
+    private fun setLoading(busy: Boolean, keepSyncBar: Boolean = false) {
         loading.visibility = View.GONE
         if (busy) {
             showCollapsibleHeader(animate = false)
@@ -2457,7 +2457,7 @@ class YouTubeActivity : AppCompatActivity() {
             setFeedSkeletonVisible(true, largeCards = shouldUseLargeCards())
             emptyView.visibility = View.GONE
         } else {
-            if (::syncProgress.isInitialized) {
+            if (!keepSyncBar && ::syncProgress.isInitialized) {
                 syncProgress.visibility = View.GONE
             }
             setFeedSkeletonVisible(false)

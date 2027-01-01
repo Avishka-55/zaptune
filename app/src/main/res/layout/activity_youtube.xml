@@ -522,7 +522,7 @@
         android:id="@+id/ytSyncProgress"
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
-        android:layout_height="2dp"
+        android:layout_height="3dp"
         android:indeterminate="true"
         android:indeterminateTint="@color/zaptune_orange"
         android:visibility="gone" />
