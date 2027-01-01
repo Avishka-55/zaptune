@@ -96,7 +96,6 @@ class YouTubePlayerActivity : AppCompatActivity() {
     private lateinit var playerLoadingBox: LinearLayout
     private lateinit var playerLoadingText: TextView
     private lateinit var playerTopOverlay: LinearLayout
-    private lateinit var btnTopLiveEdge: TextView
     private lateinit var btnTopCaptions: TextView
     private lateinit var btnTopAudio: TextView
     private lateinit var btnTopQuality: TextView
@@ -199,20 +198,6 @@ class YouTubePlayerActivity : AppCompatActivity() {
         }
     }
 
-    private var liveEdgeTickerRunning = false
-    private val liveEdgeTicker = object : Runnable {
-        override fun run() {
-            if (!liveEdgeTickerRunning) return
-            updateLiveEdgeBadge()
-            val svc = YouTubePlaybackService.instance
-            if (svc == null || !svc.isLivePlayback() || inPipMode) {
-                liveEdgeTickerRunning = false
-                return
-            }
-            mainHandler.postDelayed(this, 1000L)
-        }
-    }
-
     private val pipReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
@@ -256,7 +241,6 @@ class YouTubePlayerActivity : AppCompatActivity() {
         playerLoadingBox = findViewById(R.id.playerLoadingBox)
         playerLoadingText = findViewById(R.id.playerLoadingText)
         playerTopOverlay = findViewById(R.id.playerTopOverlay)
-        btnTopLiveEdge = findViewById(R.id.btnTopLiveEdge)
         btnTopCaptions = findViewById(R.id.btnTopCaptions)
         btnTopAudio = findViewById(R.id.btnTopAudio)
         btnTopQuality = findViewById(R.id.btnTopQuality)
@@ -324,13 +308,6 @@ class YouTubePlayerActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnFullscreen).setOnClickListener { toggleFullscreen() }
         btnTopQuality.setOnClickListener { showQualityPicker() }
         btnTopCaptions.setOnClickListener { showCaptionsPicker() }
-        btnTopLiveEdge.setOnClickListener {
-            val svc = YouTubePlaybackService.instance ?: return@setOnClickListener
-            if (svc.isLivePlayback() && svc.liveOffsetMs() > LIVE_EDGE_THRESHOLD_MS) {
-                svc.seekToLiveEdge()
-                updateLiveEdgeBadge()
-            }
-        }
         btnTopAudio.setOnClickListener { showAudioTrackPicker() }
         btnTopAspect.setOnClickListener { cycleAspectRatio() }
         btnTopLock.setOnClickListener { lockFullscreen() }
@@ -512,13 +489,11 @@ class YouTubePlayerActivity : AppCompatActivity() {
             floatingAudio.attach()
         }
         syncSubtitleTicker(YouTubePlaybackService.currentState)
-        syncLiveEdgeTicker()
     }
 
     override fun onPause() {
         releaseHoldSpeedIfActive()
         stopSubtitleTicker()
-        stopLiveEdgeTicker()
         floatingAudio.detach()
         super.onPause()
     }
@@ -763,7 +738,6 @@ class YouTubePlayerActivity : AppCompatActivity() {
             btnTopAudio.visibility = View.GONE
         }
         syncSubtitleTicker(state)
-        syncLiveEdgeTicker()
 
         if (item != null) {
             updateBookmarkChip(YouTubeStore.isBookmarked(this, item.id))
@@ -2556,7 +2530,6 @@ class YouTubePlayerActivity : AppCompatActivity() {
         updateAudioOnlyBannerVisibility(YouTubePlaybackService.currentState)
         updateSubtitleOverlayPosition()
         syncSubtitleTicker(YouTubePlaybackService.currentState)
-        syncLiveEdgeTicker()
     }
 
     private fun updateSubtitleOverlayPosition() {
@@ -2810,57 +2783,6 @@ class YouTubePlayerActivity : AppCompatActivity() {
     private fun stopSubtitleTicker() {
         subtitleTickerRunning = false
         mainHandler.removeCallbacks(subtitleTicker)
-    }
-
-    private fun syncLiveEdgeTicker() {
-        updateLiveEdgeBadge()
-        val svc = YouTubePlaybackService.instance
-        val shouldTick = svc != null &&
-            svc.isLivePlayback() &&
-            !inPipMode &&
-            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-        if (shouldTick) {
-            if (!liveEdgeTickerRunning) {
-                liveEdgeTickerRunning = true
-                mainHandler.removeCallbacks(liveEdgeTicker)
-                mainHandler.postDelayed(liveEdgeTicker, 1000L)
-            }
-        } else {
-            stopLiveEdgeTicker()
-        }
-    }
-
-    private fun stopLiveEdgeTicker() {
-        liveEdgeTickerRunning = false
-        mainHandler.removeCallbacks(liveEdgeTicker)
-    }
-
-    private fun updateLiveEdgeBadge() {
-        if (!::btnTopLiveEdge.isInitialized) return
-        val svc = YouTubePlaybackService.instance
-        if (svc == null || !svc.isLivePlayback() || inPipMode) {
-            btnTopLiveEdge.visibility = View.GONE
-            return
-        }
-        btnTopLiveEdge.visibility = View.VISIBLE
-        val offsetMs = svc.liveOffsetMs()
-        if (offsetMs > LIVE_EDGE_THRESHOLD_MS) {
-            btnTopLiveEdge.setBackgroundResource(R.drawable.yt_badge_bg)
-            btnTopLiveEdge.setTextColor(ContextCompat.getColor(this, R.color.zaptune_text))
-            btnTopLiveEdge.text = "↺ LIVE · -${formatLiveOffset(offsetMs)}"
-        } else {
-            btnTopLiveEdge.setBackgroundResource(R.drawable.yt_live_badge_bg)
-            btnTopLiveEdge.setTextColor(Color.WHITE)
-            btnTopLiveEdge.text = "● LIVE"
-        }
-    }
-
-    private fun formatLiveOffset(ms: Long): String {
-        val totalSec = (ms / 1000L).coerceAtLeast(0L)
-        val h = totalSec / 3600L
-        val m = (totalSec % 3600L) / 60L
-        val s = totalSec % 60L
-        return if (h > 0L) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
     }
 
     private fun cycleAspectRatio() {
@@ -3507,7 +3429,6 @@ class YouTubePlayerActivity : AppCompatActivity() {
         private const val ACTION_PIP_AUDIO_ONLY = "com.zaptune.youtube.PIP_AUDIO_ONLY"
         private const val ACTION_PIP_PLAY_PAUSE = "com.zaptune.youtube.PIP_PLAY_PAUSE"
         private const val ACTION_PIP_NEXT = "com.zaptune.youtube.PIP_NEXT"
-        private const val LIVE_EDGE_THRESHOLD_MS = 25_000L
 
         @Volatile
         private var activeInstance: YouTubePlayerActivity? = null

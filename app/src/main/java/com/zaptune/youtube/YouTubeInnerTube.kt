@@ -3056,11 +3056,9 @@ object YouTubeInnerTube {
         val audioHints = extractOriginalAudioHints(streamingData, captions)
 
         val rawHlsUrl = streamingData.optString("hlsManifestUrl").takeIf { it.startsWith("http") }
-        val rawDashUrl = streamingData.optString("dashManifestUrl").takeIf { it.startsWith("http") }
-        // Solve `/n/<challenge>/` path segment inside web_safari HLS/DASH master manifests
+        // Solve `/n/<challenge>/` path segment inside web_safari HLS master manifest
         // via warm V8 solver so all 144p-1080p segments return HTTP 200 (not 403).
         val solvedHlsUrl = rawHlsUrl?.let { YouTubeJsSolver.solveUrlNParam(it) }
-        val solvedDashUrl = rawDashUrl?.let { YouTubeJsSolver.solveUrlNParam(it) }
         var effectiveHlsUrl: String? = solvedHlsUrl
         var hlsVariants: List<StreamFormat> = emptyList()
         var hlsAudioTracks: List<HlsAudioTrack> = emptyList()
@@ -3085,20 +3083,20 @@ object YouTubeInnerTube {
         val durationSec = details?.optString("lengthSeconds")?.toLongOrNull() ?: 0L
         val isLive = details?.optBoolean("isLive", false) == true ||
             (details?.optBoolean("isLiveContent", false) == true && durationSec <= 0L) ||
-            ((effectiveHlsUrl != null || solvedDashUrl != null) && durationSec <= 0L)
+            (effectiveHlsUrl != null && durationSec <= 0L)
 
         // YouTube live adaptiveFormats are segmented DASH endpoints (`live=1&noclen=1`)
         // that require &sq= sequence numbers and hang forever in ExoPlayer's ProgressiveMediaSource.
-        // Live streams must play via DASH MPD (for full DVR rewind) or HLS (`hlsManifestUrl`).
+        // Live streams must play via HLS (`hlsManifestUrl`), never progressive adaptive merge.
         val decrypted = if (isLive) null else decryptStreamingDataObject(streamingData, poToken = poToken)
         val videoStreams = decrypted?.videoStreams.orEmpty().filterNot { isLiveSegmentedFormatUrl(it.url) }
         val audioStreams = decrypted?.audioStreams.orEmpty().filterNot { isLiveSegmentedFormatUrl(it.url) }
         val muxedStreams = decrypted?.muxedStreams.orEmpty().filterNot { isLiveSegmentedFormatUrl(it.url) }
 
-        if (effectiveHlsUrl == null && solvedDashUrl == null && hlsVariants.isEmpty() && muxedStreams.isEmpty() &&
+        if (effectiveHlsUrl == null && hlsVariants.isEmpty() && muxedStreams.isEmpty() &&
             (videoStreams.isEmpty() || audioStreams.isEmpty())
         ) {
-            return ResolveResult(null, if (isLive) "No live DASH/HLS manifest returned" else "No playable stream URLs after V8 decryption")
+            return ResolveResult(null, if (isLive) "No live HLS manifest returned" else "No playable stream URLs after V8 decryption")
         }
 
         val title = extractPlayerTitle(root, details).ifBlank { "YouTube Video" }
@@ -3122,7 +3120,6 @@ object YouTubeInnerTube {
                 description = description,
                 thumbnailUrl = thumb,
                 hlsUrl = effectiveHlsUrl,
-                dashUrl = if (isLive) solvedDashUrl else null,
                 hlsVariants = hlsVariants,
                 hlsAudioTracks = hlsAudioTracks,
                 videoStreams = videoStreams,
@@ -3655,10 +3652,9 @@ object YouTubeInnerTube {
         val details = root.optJSONObject("videoDetails")
         val durationSec = details?.optString("lengthSeconds")?.toLongOrNull() ?: 0L
         val rawHlsUrl = streamingData.optString("hlsManifestUrl").takeIf { it.startsWith("http") }
-        val rawDashUrl = streamingData.optString("dashManifestUrl").takeIf { it.startsWith("http") }
         val isLive = details?.optBoolean("isLive", false) == true ||
             (details?.optBoolean("isLiveContent", false) == true && durationSec <= 0L) ||
-            ((rawHlsUrl != null || rawDashUrl != null) && durationSec <= 0L)
+            (rawHlsUrl != null && durationSec <= 0L)
 
         val videoStreams = mutableListOf<StreamFormat>()
         val audioStreams = mutableListOf<StreamFormat>()
@@ -3691,7 +3687,7 @@ object YouTubeInnerTube {
             }
         }
 
-        if (effectiveHlsUrl == null && rawDashUrl == null && hlsVariants.isEmpty() && muxedStreams.isEmpty() && (videoStreams.isEmpty() || audioStreams.isEmpty())) {
+        if (effectiveHlsUrl == null && hlsVariants.isEmpty() && muxedStreams.isEmpty() && (videoStreams.isEmpty() || audioStreams.isEmpty())) {
             return ResolveResult(null, "No playable stream URLs")
         }
 
@@ -3716,7 +3712,6 @@ object YouTubeInnerTube {
                 description = description,
                 thumbnailUrl = thumb,
                 hlsUrl = effectiveHlsUrl,
-                dashUrl = if (isLive) rawDashUrl else null,
                 hlsVariants = hlsVariants,
                 hlsAudioTracks = hlsAudioTracks,
                 videoStreams = videoStreams,
