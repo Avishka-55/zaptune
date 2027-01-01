@@ -210,7 +210,7 @@ class SitesActivity : AppCompatActivity() {
                 badge = "↗",
                 title = "Share directly (Fastest)",
                 detail = if (isInstagram) {
-                    "Open any Reel, video, or public photo/carousel in Instagram → tap Share → pick ZapTune (pick slides or Save All)."
+                    "Open any Reel, video, or public photo/carousel in Instagram → tap Share → pick ZapTune (pick slides or Download All)."
                 } else {
                     "Open any video in $platformName → tap Share → pick ZapTune to download HD video or MP3 audio."
                 },

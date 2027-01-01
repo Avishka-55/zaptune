@@ -262,6 +262,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
     private var draggingSeek = false
     private var isNowPlayingOpen = false
     private var isLyricsOpen = false
+    private var resetEdgeInsetsPadding: (() -> Unit)? = null
     private var lastTrack: File? = null
     private var lastArtKey: String? = null
     private var lastMetaPath: String? = null
@@ -844,6 +845,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             val fullscreen = isNowPlayingOpen || isLyricsOpen
             (activity as? MainActivity)?.setBottomNavVisible(!fullscreen)
             (activity as? MainActivity)?.setImmersivePlayerMode(fullscreen)
+            if (!fullscreen) resetEdgeInsetsPadding?.invoke()
             startActiveMonitoring()
         }
     }
@@ -867,6 +869,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         val fullscreen = isNowPlayingOpen || isLyricsOpen
         (activity as? MainActivity)?.setBottomNavVisible(!fullscreen)
         (activity as? MainActivity)?.setImmersivePlayerMode(fullscreen)
+        if (!fullscreen) resetEdgeInsetsPadding?.invoke()
     }
 
     override fun onTabUnselected() {
@@ -1144,7 +1147,18 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         }
 
         // YouTube Thumbnail as Album Art + Dynamic Dominant Color
-        val thumbUrl = info?.thumbnailUrl?.takeIf { it.isNotBlank() } ?: item.thumbnailUrl
+        // Prefer 16:9 URLs (e.g. hq720/mqdefault/maxresdefault) over 4:3 letterboxed
+        // hqdefault/sddefault URLs that bake solid black bars into the top and bottom.
+        val itemThumb = item.thumbnailUrl.takeIf { it.isNotBlank() }
+        val infoThumb = info?.thumbnailUrl?.takeIf { it.isNotBlank() }
+        val isLetterboxed4x3: (String) -> Boolean = { u ->
+            u.contains("/hqdefault.") || u.contains("/sddefault.") || u.contains("/default.")
+        }
+        val thumbUrl = when {
+            itemThumb != null && !isLetterboxed4x3(itemThumb) -> itemThumb
+            infoThumb != null && !isLetterboxed4x3(infoThumb) -> infoThumb
+            else -> infoThumb ?: itemThumb.orEmpty()
+        }
         val artKey = "yt:$thumbUrl"
         if (artKey != lastArtKey) {
             lastArtKey = artKey
@@ -1156,7 +1170,11 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 ThumbnailLoader.load(thumbUrl, miniArt, targetWidthPx = 200)
                 ThumbnailLoader.load(thumbUrl, npArt, targetWidthPx = 640) { bmp ->
                     if (lastArtKey == artKey) {
-                        applyBitmapTheme(bmp)
+                        val clean = if (bmp != null) trimLetterboxBars(bmp) else null
+                        if (clean != null && clean !== bmp) {
+                            npArt.setImageBitmap(clean)
+                        }
+                        applyBitmapTheme(clean)
                     }
                 }
             } else {
@@ -1374,6 +1392,44 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         npArtFallback.visibility = View.VISIBLE
     }
 
+    /**
+     * Trims symmetric baked-in black letterbox bars from 4:3 YouTube thumbnails
+     * (e.g. hqdefault.jpg / sddefault.jpg) so Now Playing art fills edge-to-edge.
+     */
+    private fun trimLetterboxBars(bmp: Bitmap): Bitmap {
+        if (bmp.isRecycled) return bmp
+        val w = bmp.width
+        val h = bmp.height
+        if (w < 64 || h < 64) return bmp
+        val minBar = (h * 0.04f).toInt().coerceAtLeast(4)
+        val maxBar = (h * 0.22f).toInt()
+        val samples = 16
+        fun isBlackRow(y: Int): Boolean {
+            var darkCount = 0
+            for (i in 0 until samples) {
+                val x = ((i + 0.5f) * w / samples).toInt().coerceIn(0, w - 1)
+                val px = bmp.getPixel(x, y)
+                if (Color.red(px) <= 18 && Color.green(px) <= 18 && Color.blue(px) <= 18) {
+                    darkCount++
+                }
+            }
+            return darkCount >= samples - 1
+        }
+        var topCrop = 0
+        while (topCrop < maxBar && isBlackRow(topCrop)) topCrop++
+        var bottomCrop = 0
+        while (bottomCrop < maxBar && isBlackRow(h - 1 - bottomCrop)) bottomCrop++
+        val symmetric = kotlin.math.abs(topCrop - bottomCrop) <= (h * 0.06f).toInt()
+        if (!symmetric || topCrop < minBar || bottomCrop < minBar) return bmp
+        val newH = h - topCrop - bottomCrop
+        if (newH < h / 2) return bmp
+        return try {
+            Bitmap.createBitmap(bmp, 0, topCrop, w, newH)
+        } catch (_: Throwable) {
+            bmp
+        }
+    }
+
     private fun updateProgressBars(posMs: Int, durMs: Int) {
         if (durMs > 0) {
             npSeek.max = durMs
@@ -1448,6 +1504,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 if (!isNowPlayingOpen) {
                     (activity as? MainActivity)?.setBottomNavVisible(true)
                     (activity as? MainActivity)?.setImmersivePlayerMode(false)
+                    resetEdgeInsetsPadding?.invoke()
                 }
             }
             .start()
@@ -1837,17 +1894,13 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
                 if (!isLyricsOpen) {
                     (activity as? MainActivity)?.setBottomNavVisible(true)
                     (activity as? MainActivity)?.setImmersivePlayerMode(false)
+                    resetEdgeInsetsPadding?.invoke()
                 }
             }
             .start()
     }
 
     private fun installEdgeToEdgeInsetsListener(root: View) {
-        val libStart = playerLibraryContainer.paddingStart
-        val libTop = playerLibraryContainer.paddingTop
-        val libEnd = playerLibraryContainer.paddingEnd
-        val libBottom = playerLibraryContainer.paddingBottom
-
         val npTopStart = npTopBar.paddingStart
         val npTopTop = npTopBar.paddingTop
         val npTopEnd = npTopBar.paddingEnd
@@ -1869,17 +1922,7 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
         val lyrBotEnd = lyricsBottomDeck.paddingEnd
         val lyrBotBottom = lyricsBottomDeck.paddingBottom
 
-        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            val sys = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            val immersive = (activity as? MainActivity)?.isImmersivePlayerMode() == true
-            val topInset = if (immersive) sys.top else 0
-            val bottomInset = if (immersive) sys.bottom else 0
-
-            playerLibraryContainer.setPaddingRelative(
-                libStart, libTop + topInset, libEnd, libBottom + bottomInset
-            )
+        fun applyInsets(topInset: Int, bottomInset: Int) {
             npTopBar.setPaddingRelative(
                 npTopStart, npTopTop + topInset, npTopEnd, npTopBottom
             )
@@ -1897,6 +1940,18 @@ class MusicFragment : Fragment(), MainActivity.TabFragment {
             )
             lyricsBottomDeck.setPaddingRelative(
                 lyrBotStart, lyrBotTop, lyrBotEnd, lyrBotBottom + bottomInset
+            )
+        }
+        resetEdgeInsetsPadding = { applyInsets(0, 0) }
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val sys = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val immersive = (activity as? MainActivity)?.isImmersivePlayerMode() == true
+            applyInsets(
+                topInset = if (immersive) sys.top else 0,
+                bottomInset = if (immersive) sys.bottom else 0
             )
             insets
         }

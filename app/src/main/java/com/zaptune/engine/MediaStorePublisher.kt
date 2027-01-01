@@ -5,11 +5,13 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.util.Log
 import androidx.annotation.RequiresApi
 import java.io.File
 import java.io.FileInputStream
+import java.util.Locale
 
 /**
  * Publishes a finished download from the app's private staging dir into the
@@ -42,15 +44,140 @@ object MediaStorePublisher {
         displayName: String,
         subfolder: String? = null
     ): Uri? {
+        val preferSd = DownloadPrefs.isSdCardStorageSelected(context)
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                publishScoped(context, stagedFile, displayName, subfolder)
+                if (preferSd) {
+                    val sdVolume = findSdCardVolumeName(context)
+                    if (sdVolume != null) {
+                        val sdUri = try {
+                            publishScoped(context, stagedFile, displayName, subfolder, sdVolume)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "SD card publish failed on volume=$sdVolume; falling back to Main storage", e)
+                            null
+                        }
+                        if (sdUri != null) return sdUri
+                    } else {
+                        Log.w(TAG, "SD card selected but unavailable; falling back to Main storage")
+                    }
+                }
+                publishScoped(
+                    context,
+                    stagedFile,
+                    displayName,
+                    subfolder,
+                    MediaStore.VOLUME_EXTERNAL_PRIMARY
+                )
             } else {
-                publishLegacy(stagedFile, displayName, subfolder)
+                publishLegacy(context, stagedFile, displayName, subfolder, preferSd)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Publish failed", e)
             null
+        }
+    }
+
+    /** Returns the removable SD card MediaStore volume name on Android 10+, or null if absent. */
+    fun findSdCardVolumeName(context: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return try {
+            val volumes = MediaStore.getExternalVolumeNames(context)
+            volumes.firstOrNull { vol ->
+                !vol.equals(MediaStore.VOLUME_EXTERNAL_PRIMARY, ignoreCase = true) &&
+                    !vol.equals("internal", ignoreCase = true) &&
+                    vol.isNotBlank()
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Returns the app's removable SD card Downloads dir for Android 5–9 (no SAF required). */
+    fun findSdCardAppDownloadsDir(context: Context): File? {
+        return try {
+            val dirs = context.getExternalFilesDirs(Environment.DIRECTORY_DOWNLOADS) ?: return null
+            dirs.firstOrNull { dir ->
+                dir != null &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
+                    try {
+                        Environment.isExternalStorageRemovable(dir) &&
+                            Environment.getExternalStorageState(dir) == Environment.MEDIA_MOUNTED
+                    } catch (_: Exception) {
+                        false
+                    }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isSdCardAvailable(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            findSdCardVolumeName(context) != null
+        } else {
+            findSdCardAppDownloadsDir(context) != null
+        }
+    }
+
+    fun sdCardFreeBytes(context: Context): Long? {
+        return try {
+            val sdDir = findSdCardAppDownloadsDir(context)
+                ?: context.getExternalFilesDirs(null)?.firstOrNull { dir ->
+                    dir != null && try {
+                        Environment.isExternalStorageRemovable(dir) &&
+                            Environment.getExternalStorageState(dir) == Environment.MEDIA_MOUNTED
+                    } catch (_: Exception) {
+                        false
+                    }
+                }
+                ?: return null
+            StatFs(sdDir.absolutePath).availableBytes.takeIf { it >= 0L }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    fun internalFreeBytes(): Long? {
+        return try {
+            StatFs(Environment.getExternalStorageDirectory().absolutePath)
+                .availableBytes
+                .takeIf { it >= 0L }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun formatBytesShort(bytes: Long?): String? {
+        if (bytes == null || bytes < 0L) return null
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        return when {
+            gb >= 1.0 -> String.format(Locale.US, "%.1f GB free", gb)
+            else -> String.format(Locale.US, "%.0f MB free", bytes / (1024.0 * 1024.0))
+        }
+    }
+
+    fun storageLocationStatus(context: Context): String {
+        val sdSelected = DownloadPrefs.isSdCardStorageSelected(context)
+        val sdReady = isSdCardAvailable(context)
+        return when {
+            sdSelected && sdReady -> {
+                val free = formatBytesShort(sdCardFreeBytes(context))
+                val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    "SD Card · Download/ZapTune"
+                } else {
+                    "SD Card · ZapTune app folder"
+                }
+                if (free != null) "$base · $free" else base
+            }
+            sdSelected && !sdReady -> {
+                "SD Card not found — using Main storage"
+            }
+            else -> {
+                val free = formatBytesShort(internalFreeBytes())
+                if (free != null) "Main storage · Downloads/ZapTune · $free"
+                else "Main storage · Downloads/ZapTune"
+            }
         }
     }
 
@@ -80,7 +207,8 @@ object MediaStorePublisher {
         context: Context,
         stagedFile: File,
         displayName: String,
-        subfolder: String?
+        subfolder: String?,
+        volumeName: String = MediaStore.VOLUME_EXTERNAL_PRIMARY
     ): Uri? {
         val resolver = context.contentResolver
         val relativePath = Environment.DIRECTORY_DOWNLOADS + "/ZapTune" +
@@ -91,30 +219,47 @@ object MediaStorePublisher {
             put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        val collection = MediaStore.Downloads.getContentUri(volumeName)
+        val uri = resolver.insert(collection, values)
             ?: return null
-        resolver.openOutputStream(uri)?.use { out ->
-            FileInputStream(stagedFile).use { input ->
-                input.copyTo(out)
+        try {
+            resolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(stagedFile).use { input ->
+                    input.copyTo(out)
+                }
+            } ?: run {
+                resolver.delete(uri, null, null)
+                return null
             }
+            val done = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            resolver.update(uri, done, null, null)
+            return uri
+        } catch (e: Exception) {
+            try {
+                resolver.delete(uri, null, null)
+            } catch (_: Exception) {
+            }
+            throw e
         }
-        val done = ContentValues().apply {
-            put(MediaStore.Downloads.IS_PENDING, 0)
-        }
-        resolver.update(uri, done, null, null)
-        return uri
     }
 
     @Suppress("DEPRECATION")
     private fun publishLegacy(
+        context: Context,
         stagedFile: File,
         displayName: String,
-        subfolder: String?
+        subfolder: String?,
+        preferSd: Boolean
     ): Uri? {
-        var dir = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "ZapTune"
-        )
+        val baseDir = if (preferSd) {
+            findSdCardAppDownloadsDir(context)
+                ?: Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        } else {
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        }
+        var dir = File(baseDir, "ZapTune")
         if (!subfolder.isNullOrBlank()) {
             val cleanRel = sanitizeSubfolder(subfolder)
             cleanRel.split('/').filter { it.isNotBlank() }.forEach { seg ->

@@ -150,6 +150,7 @@ class YouTubeActivity : AppCompatActivity() {
     private var isLoadingMoreMe = false
     private var lastAccountFingerprint: String? = null
     private var skipNextResumeRefresh = true
+    private var isManualPullRefresh = false
 
     private val playbackListener: (YouTubePlaybackState) -> Unit = { state ->
         updateMiniPlayer(state)
@@ -811,7 +812,13 @@ class YouTubeActivity : AppCompatActivity() {
             ZapThemeManager.activeSecondaryAccent(this)
         )
         swipeRefresh.setOnRefreshListener {
+            // Keep the clean 2dp horizontal ytSyncProgress bar visible instead of
+            // the bulky SwipeRefreshLayout spinner (which gets tucked under the header).
+            isManualPullRefresh = true
+            swipeRefresh.isRefreshing = false
+            syncProgress.visibility = View.VISIBLE
             refreshCurrentExploreFeed()
+            isManualPullRefresh = false
         }
         recycler.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN && searchInput.hasFocus()) {
@@ -1242,6 +1249,7 @@ class YouTubeActivity : AppCompatActivity() {
                 mePagingMode = PagingMode.NONE
                 meContinuation = null
                 swipeRefresh.isRefreshing = false
+                syncProgress.visibility = View.GONE
                 renderBookmarks()
             }
             MeSection.HISTORY -> {
@@ -1305,6 +1313,7 @@ class YouTubeActivity : AppCompatActivity() {
             isLoadingMoreMe = false
             meItems = localItems.toMutableList()
             swipeRefresh.isRefreshing = false
+            syncProgress.visibility = View.GONE
             setLoading(false)
             showItems(localItems, "Watch history is empty — sign in with 👤 to sync history from other devices")
             return
@@ -1320,8 +1329,8 @@ class YouTubeActivity : AppCompatActivity() {
             showItems(localItems, "")
         } else if (forceRefresh && meItems.isNotEmpty()) {
             setLoading(false)
-            syncProgress.visibility = View.GONE
-            swipeRefresh.isRefreshing = true
+            swipeRefresh.isRefreshing = false
+            syncProgress.visibility = View.VISIBLE
         } else {
             meItems = mutableListOf()
             showItems(emptyList(), "")
@@ -1378,7 +1387,11 @@ class YouTubeActivity : AppCompatActivity() {
             else -> PagingMode.SUBSCRIPTIONS
         }
         val gen = ++requestGen
-        if (!swipeRefresh.isRefreshing) {
+        if (isManualPullRefresh) {
+            setLoading(false)
+            swipeRefresh.isRefreshing = false
+            syncProgress.visibility = View.VISIBLE
+        } else if (!swipeRefresh.isRefreshing) {
             showItems(emptyList(), "")
             setLoading(true)
         }
@@ -1389,6 +1402,7 @@ class YouTubeActivity : AppCompatActivity() {
                     return@runOnUiThread
                 }
                 setLoading(false)
+                syncProgress.visibility = View.GONE
                 swipeRefresh.isRefreshing = false
                 meItems = page.items.toMutableList()
                 meContinuation = page.continuationToken
@@ -1608,17 +1622,18 @@ class YouTubeActivity : AppCompatActivity() {
         exploreContinuation = null
         isLoadingMoreExplore = false
         playlistBanner.visibility = View.GONE
-        syncProgress.visibility = View.GONE
+        syncProgress.visibility = if (isManualPullRefresh) View.VISIBLE else View.GONE
         updateSwipeRefreshEnabled()
         updateFilterChipStyles()
         syncCardStyleForCurrentView()
-        setLoading(!swipeRefresh.isRefreshing)
+        setLoading(!swipeRefresh.isRefreshing && !isManualPullRefresh)
         val filter = currentFilter
         io.execute {
             val page = YouTubeInnerTube.searchPaged(query, filter, continuationToken = null)
             runOnUiThread {
                 if (gen != requestGen || isFinishing) return@runOnUiThread
                 setLoading(false)
+                syncProgress.visibility = View.GONE
                 swipeRefresh.isRefreshing = false
                 lastExploreItems = page.items.toMutableList()
                 exploreContinuation = page.continuationToken
@@ -1640,16 +1655,17 @@ class YouTubeActivity : AppCompatActivity() {
             hideNewVideosPill(clearPending = true)
             exploreContinuation = null
             isLoadingMoreExplore = false
-            syncProgress.visibility = View.GONE
+            syncProgress.visibility = if (isManualPullRefresh) View.VISIBLE else View.GONE
             updateSwipeRefreshEnabled()
             updateTopicChipsVisibility()
             syncCardStyleForCurrentView()
-            setLoading(!swipeRefresh.isRefreshing)
+            setLoading(!swipeRefresh.isRefreshing && !isManualPullRefresh)
             io.execute {
                 val results = YouTubeInnerTube.explorePlaylists()
                 runOnUiThread {
                     if (gen != requestGen || isFinishing) return@runOnUiThread
                     setLoading(false)
+                    syncProgress.visibility = View.GONE
                     swipeRefresh.isRefreshing = false
                     lastExploreItems = results.toMutableList()
                     if (currentTab == Tab.EXPLORE && openPlaylist == null) {
@@ -1691,15 +1707,15 @@ class YouTubeActivity : AppCompatActivity() {
         val accountKey = currentAccountFingerprint()
         updateSwipeRefreshEnabled()
         if (forceNetworkRefresh && lastExploreItems.isNotEmpty()) {
-            syncProgress.visibility = View.GONE
-            swipeRefresh.isRefreshing = true
-            setLoading(false)
+            swipeRefresh.isRefreshing = false
+            setLoading(false, keepSyncBar = true)
+            syncProgress.visibility = View.VISIBLE
         } else if (keepVisibleHomeStable) {
+            setLoading(false, keepSyncBar = true)
             syncProgress.visibility = View.VISIBLE
-            setLoading(false)
         } else if (lastExploreItems.isNotEmpty() && !musicMode) {
+            setLoading(false, keepSyncBar = true)
             syncProgress.visibility = View.VISIBLE
-            setLoading(false)
         } else {
             syncProgress.visibility = View.GONE
             setLoading(true)
@@ -2015,14 +2031,15 @@ class YouTubeActivity : AppCompatActivity() {
         hideNewVideosPill(clearPending = true)
         exploreContinuation = null
         isLoadingMoreExplore = false
-        syncProgress.visibility = View.GONE
+        syncProgress.visibility = if (isManualPullRefresh) View.VISIBLE else View.GONE
         syncCardStyleForCurrentView()
-        setLoading(!swipeRefresh.isRefreshing)
+        setLoading(!swipeRefresh.isRefreshing && !isManualPullRefresh)
         io.execute {
             val page = YouTubeInnerTube.fetchSignedInHomePage(applicationContext, continuationToken = token)
             runOnUiThread {
                 if (gen != requestGen || isFinishing) return@runOnUiThread
                 setLoading(false)
+                syncProgress.visibility = View.GONE
                 swipeRefresh.isRefreshing = false
                 lastExploreItems = page.items.toMutableList()
                 exploreContinuation = page.continuationToken
@@ -2039,7 +2056,7 @@ class YouTubeActivity : AppCompatActivity() {
         lastLoadedFeedIsHome = false
         hideNewVideosPill(clearPending = true)
         playlistBanner.visibility = View.GONE
-        syncProgress.visibility = View.GONE
+        syncProgress.visibility = if (isManualPullRefresh) View.VISIBLE else View.GONE
         updateSwipeRefreshEnabled()
         pagingMode = when (mode) {
             SignedInFeedMode.SUBSCRIPTIONS -> PagingMode.SUBSCRIPTIONS
@@ -2049,7 +2066,7 @@ class YouTubeActivity : AppCompatActivity() {
         exploreContinuation = null
         isLoadingMoreExplore = false
         syncCardStyleForCurrentView()
-        setLoading(!swipeRefresh.isRefreshing)
+        setLoading(!swipeRefresh.isRefreshing && !isManualPullRefresh)
         io.execute {
             val page = when (mode) {
                 SignedInFeedMode.SUBSCRIPTIONS -> YouTubeInnerTube.fetchSubscriptionsPage(applicationContext)
@@ -2059,6 +2076,7 @@ class YouTubeActivity : AppCompatActivity() {
             runOnUiThread {
                 if (gen != requestGen || isFinishing) return@runOnUiThread
                 setLoading(false)
+                syncProgress.visibility = View.GONE
                 swipeRefresh.isRefreshing = false
                 lastExploreItems = page.items.toMutableList()
                 exploreContinuation = page.continuationToken
@@ -2084,13 +2102,13 @@ class YouTubeActivity : AppCompatActivity() {
 
         val hasVisibleItems = musicItems.isNotEmpty() && musicLoadedAccountKey == accountKey
         if (forceNetworkRefresh && hasVisibleItems) {
-            syncProgress.visibility = View.GONE
-            swipeRefresh.isRefreshing = true
-            setLoading(false)
+            swipeRefresh.isRefreshing = false
+            setLoading(false, keepSyncBar = true)
+            syncProgress.visibility = View.VISIBLE
         } else if (hasVisibleItems) {
             showItems(musicItems, "No music recommendations found")
+            setLoading(false, keepSyncBar = true)
             syncProgress.visibility = View.VISIBLE
-            setLoading(false)
         } else {
             syncProgress.visibility = View.GONE
             setLoading(true)
@@ -2429,7 +2447,7 @@ class YouTubeActivity : AppCompatActivity() {
         }
     }
 
-    private fun setLoading(busy: Boolean) {
+    private fun setLoading(busy: Boolean, keepSyncBar: Boolean = false) {
         loading.visibility = View.GONE
         if (busy) {
             showCollapsibleHeader(animate = false)
@@ -2439,7 +2457,7 @@ class YouTubeActivity : AppCompatActivity() {
             setFeedSkeletonVisible(true, largeCards = shouldUseLargeCards())
             emptyView.visibility = View.GONE
         } else {
-            if (::syncProgress.isInitialized) {
+            if (!keepSyncBar && ::syncProgress.isInitialized) {
                 syncProgress.visibility = View.GONE
             }
             setFeedSkeletonVisible(false)

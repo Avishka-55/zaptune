@@ -20,6 +20,7 @@ import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -38,6 +39,7 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -93,7 +95,10 @@ data class YouTubePlaybackState(
 @OptIn(UnstableApi::class)
 class YouTubePlaybackService : MediaSessionService() {
 
-    private enum class StreamMode { AUDIO_ONLY, ADAPTIVE_MERGE, HLS_VARIANT, HLS_MASTER, MUXED }
+    private enum class StreamMode { AUDIO_ONLY, ADAPTIVE_MERGE, DASH_LIVE, HLS_VARIANT, HLS_MASTER, MUXED }
+
+    private fun isAdaptiveLiveOrMasterMode(): Boolean =
+        currentStreamMode == StreamMode.HLS_MASTER || currentStreamMode == StreamMode.DASH_LIVE
 
     private var player: ExoPlayer? = null
     private var uiPlayer: Player? = null
@@ -414,7 +419,7 @@ class YouTubePlaybackService : MediaSessionService() {
                     }
 
                     override fun onTracksChanged(tracks: Tracks) {
-                        if (currentStreamMode == StreamMode.HLS_MASTER) {
+                        if (isAdaptiveLiveOrMasterMode()) {
                             applyTrackSelection()
                         }
                         refreshActiveVideoHeight(tracks)
@@ -931,6 +936,24 @@ class YouTubePlaybackService : MediaSessionService() {
         safeSeekTo(positionMs)
     }
 
+    fun isLivePlayback(): Boolean =
+        currentStreamInfo?.isLive == true ||
+            (currentStreamInfo != null && currentStreamInfo!!.durationSec <= 0L) ||
+            player?.isCurrentMediaItemLive == true
+
+    fun liveOffsetMs(): Long {
+        val offset = player?.currentLiveOffset ?: C.TIME_UNSET
+        return if (offset == C.TIME_UNSET) 0L else offset.coerceAtLeast(0L)
+    }
+
+    fun seekToLiveEdge() {
+        val p = player ?: return
+        if (!isLivePlayback()) return
+        pendingSeekPositionMs = null
+        p.seekToDefaultPosition()
+        broadcastState()
+    }
+
     fun positionMs(): Long =
         if (isLoading) 0L else (player?.currentPosition?.coerceAtLeast(0L) ?: 0L)
 
@@ -1074,7 +1097,7 @@ class YouTubePlaybackService : MediaSessionService() {
     /** Distinct audio tracks for multi-language / dubbed YouTube videos (Adaptive, HLS Variant & HLS Master). */
     fun availableAudioTracks(): List<AudioTrackOption> {
         val info = currentStreamInfo ?: return emptyList()
-        if (currentStreamMode == StreamMode.HLS_MASTER) {
+        if (isAdaptiveLiveOrMasterMode()) {
             val hlsOptions = buildHlsAudioOptions(player?.currentTracks, info.hlsAudioTracks)
             if (hlsOptions.isNotEmpty()) return hlsOptions
         }
@@ -1090,7 +1113,7 @@ class YouTubePlaybackService : MediaSessionService() {
     /** Currently active audio language label (for multi-audio picker). */
     fun currentAudioTrackLabel(): String {
         val info = currentStreamInfo ?: return "Original"
-        if (currentStreamMode == StreamMode.HLS_MASTER) {
+        if (isAdaptiveLiveOrMasterMode()) {
             val tracks = player?.currentTracks
             if (tracks != null) {
                 for (group in tracks.groups) {
@@ -1130,8 +1153,8 @@ class YouTubePlaybackService : MediaSessionService() {
         val p = player ?: return
         if (selectedAudioTrackId == trackId) return
         selectedAudioTrackId = trackId
-        if (currentStreamMode == StreamMode.HLS_MASTER) {
-            // Instant zero-reload audio switch directly inside ExoPlayer HLS!
+        if (isAdaptiveLiveOrMasterMode()) {
+            // Instant zero-reload audio switch directly inside ExoPlayer HLS/DASH!
             applyTrackSelection()
             broadcastState()
             return
@@ -1167,7 +1190,7 @@ class YouTubePlaybackService : MediaSessionService() {
                     if (it.height > 0) heights.add(normalizeQualityHeight(it.height))
                 }
             }
-            StreamMode.HLS_MASTER -> {
+            StreamMode.HLS_MASTER, StreamMode.DASH_LIVE -> {
                 val p = player
                 if (p != null) {
                     for (group in p.currentTracks.groups) {
@@ -1193,6 +1216,7 @@ class YouTubePlaybackService : MediaSessionService() {
         val modeLabel = when (currentStreamMode) {
             StreamMode.AUDIO_ONLY -> "Audio-Only"
             StreamMode.ADAPTIVE_MERGE -> "Adaptive"
+            StreamMode.DASH_LIVE -> "DASH Live"
             StreamMode.HLS_VARIANT -> "HLS"
             StreamMode.HLS_MASTER -> "HLS Live"
             StreamMode.MUXED -> "Muxed"
@@ -1237,12 +1261,16 @@ class YouTubePlaybackService : MediaSessionService() {
         val info = currentStreamInfo ?: return
         val p = player ?: return
         val pos = p.currentPosition.coerceAtLeast(0L)
-        if (currentStreamMode == StreamMode.HLS_MASTER) {
+        if (isAdaptiveLiveOrMasterMode()) {
             // Apply an explicit TrackSelectionOverride AND flush buffered low-res
-            // segments immediately (jumping safely to live edge on livestreams).
+            // segments immediately. On DASH live DVR, preserve rewound spot if behind live edge.
             applyTrackSelection()
             if (p.isCurrentMediaItemLive) {
-                p.seekToDefaultPosition()
+                if (currentStreamMode == StreamMode.DASH_LIVE && liveOffsetMs() > 25_000L && isReadyForSeek()) {
+                    p.seekTo(pos)
+                } else {
+                    p.seekToDefaultPosition()
+                }
             } else if (isReadyForSeek()) {
                 p.seekTo(pos)
             }
@@ -1731,6 +1759,30 @@ class YouTubePlaybackService : MediaSessionService() {
             return true
         }
 
+        // 1b) Live DASH MPD (full DVR rewind window up to ~12h when creator enabled DVR):
+        // Uses chunkedFactory directly (no SimpleCache) so live MPD refreshes always hit the network.
+        // Falls back cleanly to HLS_VARIANT / HLS_MASTER if absent or rejected.
+        if (isLiveStream && StreamMode.DASH_LIVE !in attemptedModes && !info.dashUrl.isNullOrBlank()) {
+            attemptedModes.add(StreamMode.DASH_LIVE)
+            currentStreamMode = StreamMode.DASH_LIVE
+            preparedVideoHeight = null
+            activeVideoHeight = null
+            val item = MediaItem.Builder()
+                .setUri(info.dashUrl)
+                .setMimeType(MimeTypes.APPLICATION_MPD)
+                .setMediaMetadata(meta)
+                .build()
+            val src = DashMediaSource.Factory(chunkedFactory)
+                .setLoadErrorHandlingPolicy(failFastPolicy)
+                .createMediaSource(item)
+            applyTrackSelection()
+            p.setMediaSource(src)
+            p.setPlaybackSpeed(1.0f)
+            p.playWhenReady = playImmediately
+            p.prepare()
+            return true
+        }
+
         // 2) Exact Per-Resolution HLS Variant SECOND (e.g. web_safari 144p-1080p muxed HLS on VPN):
         // Hands ExoPlayer ONLY the chosen resolution's .m3u8 playlist (in the original/chosen audio
         // language) so it starts in HD (720p Auto) and switches immediately on tap without ABR!
@@ -1849,7 +1901,7 @@ class YouTubePlaybackService : MediaSessionService() {
             .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             .setPreferredVideoMimeType(null)
 
-        if (currentStreamMode == StreamMode.HLS_MASTER) {
+        if (isAdaptiveLiveOrMasterMode()) {
             if (chosen != null) {
                 var bestGroup: Tracks.Group? = null
                 var bestTrackIdx = -1
