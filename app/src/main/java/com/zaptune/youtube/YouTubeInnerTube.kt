@@ -2024,22 +2024,15 @@ object YouTubeInnerTube {
                         "osVersion" to "26.6.1"
                     )
                 )
-                var liveHlsFallback: ResolveResult? = null
                 if (visionOs.info != null) {
                     val vAudio = visionOs.info.audioStreams
                     val onlyDubbedReturned = vAudio.isNotEmpty() &&
                         vAudio.none { it.isOriginalAudio } &&
                         vAudio.all { it.isDubbedOrDescriptive }
-                    val needsLiveDash = visionOs.info.isLive && visionOs.info.dashUrl.isNullOrBlank()
-                    if (!onlyDubbedReturned && !needsLiveDash) {
+                    if (!onlyDubbedReturned) {
                         return visionOs
                     }
-                    if (needsLiveDash && !onlyDubbedReturned) {
-                        liveHlsFallback = visionOs
-                        Log.d(TAG, "VISIONOS live stream has no DASH manifest for $videoId; trying ANDROID_VR for full DVR")
-                    } else {
-                        Log.d(TAG, "VISIONOS returned only dubbed audio for $videoId; trying next client for original audio")
-                    }
+                    Log.d(TAG, "VISIONOS returned only dubbed audio for $videoId; trying next client for original audio")
                 }
                 tier1Error = visionOs.error
 
@@ -2062,14 +2055,8 @@ object YouTubeInnerTube {
                         )
                     )
                     if (androidVr.info != null) {
-                        if (liveHlsFallback != null && androidVr.info.dashUrl.isNullOrBlank()) {
-                            return liveHlsFallback
-                        }
                         return androidVr
                     }
-                }
-                if (liveHlsFallback != null) {
-                    return liveHlsFallback
                 }
             }
 
@@ -2244,11 +2231,11 @@ object YouTubeInnerTube {
                         if (isLivePlayerRoot(tvRoot)) {
                             val liveInfo = parsed.info
                             if (liveInfo != null &&
-                                (!liveInfo.dashUrl.isNullOrBlank() || liveInfo.hlsVariants.isNotEmpty() || !liveInfo.hlsUrl.isNullOrBlank())
+                                (liveInfo.hlsVariants.isNotEmpty() || !liveInfo.hlsUrl.isNullOrBlank())
                             ) {
                                 return parsed
                             }
-                            Log.d(TAG, "Live stream on TV_SAMSUNG has no DASH/HLS ($videoId); jumping to WEB_SAFARI HLS")
+                            Log.d(TAG, "Live stream on TV_SAMSUNG has no HLS ($videoId); jumping to WEB_SAFARI HLS")
                             break
                         }
                         if (parsed.info != null &&
@@ -2292,11 +2279,11 @@ object YouTubeInnerTube {
                         if (isLivePlayerRoot(tvApiRoot)) {
                             val liveInfo = parsed.info
                             if (liveInfo != null &&
-                                (!liveInfo.dashUrl.isNullOrBlank() || liveInfo.hlsVariants.isNotEmpty() || !liveInfo.hlsUrl.isNullOrBlank())
+                                (liveInfo.hlsVariants.isNotEmpty() || !liveInfo.hlsUrl.isNullOrBlank())
                             ) {
                                 return parsed
                             }
-                            Log.d(TAG, "Live stream on TV_API has no DASH/HLS ($videoId); jumping to WEB_SAFARI HLS")
+                            Log.d(TAG, "Live stream on TV_API has no HLS ($videoId); jumping to WEB_SAFARI HLS")
                             break
                         }
                         if (parsed.info != null &&
