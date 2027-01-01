@@ -89,6 +89,7 @@ data class VideoStreamInfo(
     val description: String,
     val thumbnailUrl: String,
     val hlsUrl: String?,
+    val dashUrl: String? = null,
     val hlsVariants: List<StreamFormat> = emptyList(),
     val hlsAudioTracks: List<HlsAudioTrack> = emptyList(),
     val videoStreams: List<StreamFormat>,
