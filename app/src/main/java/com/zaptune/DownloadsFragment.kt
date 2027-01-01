@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import com.zaptune.engine.DownloadHistory
+import com.zaptune.engine.DownloadPrefs
 import com.zaptune.engine.DownloadProgressBus
 import com.zaptune.engine.DownloadService
 import com.zaptune.engine.FastYouTubeDownloader
@@ -727,11 +728,19 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
             if (show) visibleCount++
         }
 
+        val locationLabel = if (
+            DownloadPrefs.isSdCardStorageSelected(requireContext()) &&
+            MediaStorePublisher.isSdCardAvailable(requireContext())
+        ) {
+            "SD Card · ZapTune"
+        } else {
+            "Downloads/ZapTune"
+        }
         countSubView.text = when {
             activeCount > 0 && finishedCount > 0 -> "$activeCount active · $finishedCount saved"
             activeCount > 0 -> "$activeCount active download${if (activeCount == 1) "" else "s"}"
-            totalCount > 0 -> "$totalCount item${if (totalCount == 1) "" else "s"} · Downloads/ZapTune"
-            else -> "Saved in Downloads/ZapTune"
+            totalCount > 0 -> "$totalCount item${if (totalCount == 1) "" else "s"} · $locationLabel"
+            else -> "Saved in $locationLabel"
         }
 
         btnClearCompleted.visibility = if (finishedCount > 0) View.VISIBLE else View.GONE
@@ -801,7 +810,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                 }
                 sz
             } else {
-                val f = File(
+                val f = if (output.startsWith("/")) File(output) else File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                     "ZapTune/$output"
                 )
@@ -849,7 +858,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                 false
             }
         }
-        val file = File(
+        val file = if (output.startsWith("/")) File(output) else File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "ZapTune/$output"
         )
@@ -1053,7 +1062,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
                 uri = Uri.parse(output)
                 mime = ctx.contentResolver.getType(uri) ?: "audio/*"
             } else {
-                val file = File(
+                val file = if (output.startsWith("/")) File(output) else File(
                     Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
                     "ZapTune/$output"
                 )
@@ -1087,7 +1096,7 @@ class DownloadsFragment : Fragment(), MainActivity.TabFragment {
             }
             return
         }
-        val file = File(
+        val file = if (output.startsWith("/")) File(output) else File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
             "ZapTune/$output"
         )

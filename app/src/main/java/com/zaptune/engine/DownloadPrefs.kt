@@ -18,9 +18,12 @@ object DownloadPrefs {
     private const val KEY_PLAYLIST = "playlist"
     private const val KEY_CONCURRENT = "concurrent_downloads"
     private const val KEY_AUDIO_FORMAT = "audio_format"
+    private const val KEY_STORAGE_LOCATION = "storage_location"
 
     const val AUDIO_FORMAT_MP3 = "mp3"
     const val AUDIO_FORMAT_M4A = "m4a"
+    const val STORAGE_INTERNAL = "internal"
+    const val STORAGE_SD_CARD = "sd_card"
 
     /** Supported explicit values (0 = Auto). */
     val CONCURRENT_OPTIONS = intArrayOf(0, 1, 2, 3, 4, 6)
@@ -102,4 +105,21 @@ object DownloadPrefs {
 
     fun audioFormatLabel(context: Context): String =
         if (isFastM4a(context)) "M4A" else "MP3"
+
+    /** Download storage target: "internal" (Main storage, default) or "sd_card". */
+    fun getStorageLocation(context: Context): String {
+        val raw = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(KEY_STORAGE_LOCATION, STORAGE_INTERNAL)
+        return if (raw == STORAGE_SD_CARD) STORAGE_SD_CARD else STORAGE_INTERNAL
+    }
+
+    fun setStorageLocation(context: Context, location: String) {
+        val clean = if (location == STORAGE_SD_CARD) STORAGE_SD_CARD else STORAGE_INTERNAL
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(KEY_STORAGE_LOCATION, clean)
+            .apply()
+    }
+
+    fun isSdCardStorageSelected(context: Context): Boolean =
+        getStorageLocation(context) == STORAGE_SD_CARD
 }

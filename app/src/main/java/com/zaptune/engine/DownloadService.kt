@@ -321,9 +321,18 @@ class DownloadService : Service() {
                 if (uri.scheme == "content") {
                     session.publishedRelPaths.add(uri.toString())
                 } else {
-                    val safeFolder = MediaStorePublisher.sanitizeSubfolder(targetSubfolder)
-                    val rel = "$safeFolder/${file.name}"
-                    session.publishedRelPaths.add(rel)
+                    val filePath = uri.path
+                    val internalPrefix = File(
+                        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                        "ZapTune"
+                    ).absolutePath
+                    if (!filePath.isNullOrBlank() && !filePath.startsWith(internalPrefix)) {
+                        session.publishedRelPaths.add(filePath)
+                    } else {
+                        val safeFolder = MediaStorePublisher.sanitizeSubfolder(targetSubfolder)
+                        val rel = "$safeFolder/${file.name}"
+                        session.publishedRelPaths.add(rel)
+                    }
                 }
                 return true
             }
@@ -1224,8 +1233,17 @@ class DownloadService : Service() {
                 if (uri.scheme == "content") {
                     session.publishedRelPaths.add(uri.toString())
                 } else {
-                    val safeFolder = MediaStorePublisher.sanitizeSubfolder(subfolder)
-                    session.publishedRelPaths.add("$safeFolder/${file.name}")
+                    val filePath = uri.path
+                    val internalPrefix = File(
+                        android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                        "ZapTune"
+                    ).absolutePath
+                    if (!filePath.isNullOrBlank() && !filePath.startsWith(internalPrefix)) {
+                        session.publishedRelPaths.add(filePath)
+                    } else {
+                        val safeFolder = MediaStorePublisher.sanitizeSubfolder(subfolder)
+                        session.publishedRelPaths.add("$safeFolder/${file.name}")
+                    }
                 }
                 return true
             }

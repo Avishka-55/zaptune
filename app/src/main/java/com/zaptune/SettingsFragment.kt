@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.zaptune.engine.AppUpdateChecker
 import com.zaptune.engine.DownloadPrefs
+import com.zaptune.engine.MediaStorePublisher
 import com.zaptune.engine.WebViewCookieSync
 import com.zaptune.engine.YtDlpUpdater
 import com.zaptune.youtube.ThumbnailLoader
@@ -66,6 +67,7 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
     private var themeChipsRef: List<Pair<ZapThemeManager.ThemeMode, TextView>> = emptyList()
     private var concChipsRef: List<Pair<Int, TextView>> = emptyList()
     private var audioFmtChipsRef: Pair<TextView, TextView>? = null
+    private var storageChipsRef: Triple<TextView, TextView, TextView>? = null
     private var styledSwitches: MutableList<SwitchCompat> = mutableListOf()
 
     private val paletteListener: (ZapThemeManager.DynamicPalette) -> Unit = { palette ->
@@ -296,6 +298,26 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
         }
         refreshAudioFormatChips()
 
+        // ---- Download Location (Main storage default vs SD Card) ----
+        val chipStorageMain = view.findViewById<TextView>(R.id.chipStorageMain)
+        val chipStorageSd = view.findViewById<TextView>(R.id.chipStorageSd)
+        val storageStatus = view.findViewById<TextView>(R.id.settingsStorageLocationStatus)
+        storageChipsRef = Triple(chipStorageMain, chipStorageSd, storageStatus)
+        chipStorageMain.setOnClickListener {
+            context?.let { DownloadPrefs.setStorageLocation(it, DownloadPrefs.STORAGE_INTERNAL) }
+            refreshStorageLocationChips()
+        }
+        chipStorageSd.setOnClickListener {
+            val c = context ?: return@setOnClickListener
+            if (!MediaStorePublisher.isSdCardAvailable(c)) {
+                Toast.makeText(c, "No SD card detected on this device", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            DownloadPrefs.setStorageLocation(c, DownloadPrefs.STORAGE_SD_CARD)
+            refreshStorageLocationChips()
+        }
+        refreshStorageLocationChips()
+
         // ---- Cache Clear ----
         view.findViewById<TextView>(R.id.settingsClearCache).setOnClickListener {
             val c = context ?: return@setOnClickListener
@@ -342,12 +364,38 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
     override fun onResume() {
         super.onResume()
         refreshBatteryRow()
+        refreshStorageLocationChips()
         refreshAllAsync()
     }
 
     override fun onTabSelected() {
         refreshBatteryRow()
+        refreshStorageLocationChips()
         refreshAllAsync()
+    }
+
+    private fun refreshStorageLocationChips() {
+        val c = context ?: return
+        val (chipMain, chipSd, statusView) = storageChipsRef ?: return
+        val sdSelected = DownloadPrefs.isSdCardStorageSelected(c)
+        val sdAvailable = MediaStorePublisher.isSdCardAvailable(c)
+        val density = resources.displayMetrics.density
+        val accent = ZapThemeManager.activeAccent(c)
+        val secondary = ZapThemeManager.activeSecondaryAccent(c)
+        val sub = ContextCompat.getColor(c, R.color.zaptune_subtext)
+        if (sdSelected && sdAvailable) {
+            chipMain.setBackgroundResource(R.drawable.yt_chip_bg)
+            chipMain.setTextColor(sub)
+            chipSd.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+            chipSd.setTextColor(Color.WHITE)
+        } else {
+            chipMain.background = ZapThemeManager.makeAccentPillDrawable(density, accent, secondary, 16f)
+            chipMain.setTextColor(Color.WHITE)
+            chipSd.setBackgroundResource(R.drawable.yt_chip_bg)
+            chipSd.setTextColor(sub)
+        }
+        chipSd.alpha = if (sdAvailable) 1.0f else 0.5f
+        statusView.text = MediaStorePublisher.storageLocationStatus(c)
     }
 
     private fun refreshBatteryRow() {
@@ -915,6 +963,7 @@ class SettingsFragment : Fragment(), MainActivity.TabFragment {
                 m4a.setTextColor(Color.WHITE)
             }
         }
+        refreshStorageLocationChips()
         dynamicSyncStatusText?.text = when {
             !ZapThemeManager.isDynamicSyncEnabled(c) -> "Off · Using ZapTune Sunset Orange"
             palette.isSynced && !palette.trackTitle.isNullOrBlank() -> "Synced · ${palette.trackTitle}"
