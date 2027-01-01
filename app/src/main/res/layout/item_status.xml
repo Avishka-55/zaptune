@@ -41,7 +41,7 @@
         android:layout_marginTop="6dp"
         android:background="@drawable/yt_chip_bg"
         android:gravity="center"
-        android:text="⬇ Save"
+        android:text="⬇ Download"
         android:textColor="@color/zaptune_text"
         android:textSize="12sp"
         android:textStyle="bold" />

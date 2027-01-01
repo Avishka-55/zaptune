@@ -718,7 +718,7 @@ class StatusActivity : AppCompatActivity() {
 
     private fun updatePreviewSaveButton(item: StatusItem) {
         val saved = savedNames.contains(item.name)
-        previewSave.text = if (saved) "✓ Saved" else "⬇ Save"
+        previewSave.text = if (saved) "✓ Saved" else "⬇ Download"
         previewSave.isEnabled = !saved
         previewSave.alpha = if (saved) 0.65f else 1.0f
     }
@@ -950,7 +950,7 @@ class StatusActivity : AppCompatActivity() {
             }
 
             val saved = savedNames.contains(item.name)
-            holder.save.text = if (saved) "✓ Saved" else "⬇ Save"
+            holder.save.text = if (saved) "✓ Saved" else "⬇ Download"
             holder.save.setBackgroundResource(
                 if (saved) R.drawable.yt_chip_bg else R.drawable.yt_chip_selected
             )

@@ -111,55 +111,55 @@
                 android:id="@+id/itemDownload"
                 android:layout_width="wrap_content"
                 android:layout_height="26dp"
-                android:layout_marginEnd="4dp"
+                android:layout_marginEnd="3dp"
                 android:background="@drawable/yt_chip_selected"
                 android:gravity="center"
-                android:paddingStart="7dp"
-                android:paddingEnd="7dp"
+                android:paddingStart="5dp"
+                android:paddingEnd="5dp"
                 android:singleLine="true"
-                android:text="⬇ Save"
+                android:text="⬇ Download"
                 android:textColor="#FFFFFF"
-                android:textSize="10.5sp"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/itemAudio"
                 android:layout_width="wrap_content"
                 android:layout_height="26dp"
-                android:layout_marginEnd="4dp"
+                android:layout_marginEnd="3dp"
                 android:background="@drawable/yt_chip_bg"
                 android:gravity="center"
-                android:paddingStart="7dp"
-                android:paddingEnd="7dp"
+                android:paddingStart="5dp"
+                android:paddingEnd="5dp"
                 android:singleLine="true"
                 android:text="🎧 Audio"
                 android:textColor="@color/zaptune_text"
-                android:textSize="10.5sp"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/itemQueue"
                 android:layout_width="wrap_content"
                 android:layout_height="26dp"
-                android:layout_marginEnd="4dp"
+                android:layout_marginEnd="3dp"
                 android:background="@drawable/yt_chip_bg"
                 android:gravity="center"
-                android:paddingStart="6dp"
-                android:paddingEnd="6dp"
+                android:paddingStart="5dp"
+                android:paddingEnd="5dp"
                 android:singleLine="true"
-                android:text="+ Queue"
+                android:text="+Queue"
                 android:textColor="@color/zaptune_subtext"
-                android:textSize="10.5sp" />
+                android:textSize="9.5sp" />
 
             <TextView
                 android:id="@+id/itemBookmark"
-                android:layout_width="25dp"
+                android:layout_width="23dp"
                 android:layout_height="26dp"
                 android:background="@drawable/yt_chip_bg"
                 android:gravity="center"
                 android:text="☆"
                 android:textColor="@color/zaptune_subtext"
-                android:textSize="12.5sp" />
+                android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
 

@@ -164,7 +164,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Tap any status to view or play full screen · Tap Save to keep"
+                android:text="Tap any status to view or play full screen · Tap Download to keep"
                 android:textColor="@color/zaptune_subtext"
                 android:textSize="12sp" />
 
@@ -340,7 +340,7 @@
                 android:gravity="center"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
-                android:text="⬇ Save"
+                android:text="⬇ Download"
                 android:textColor="@color/zaptune_text"
                 android:textSize="12sp"
                 android:textStyle="bold" />

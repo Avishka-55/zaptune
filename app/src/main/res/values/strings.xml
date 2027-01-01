@@ -41,8 +41,8 @@
     <string name="site_soon">Soon</string>
     <string name="site_browse">Browse</string>
     <string name="status_title">WhatsApp Status</string>
-    <string name="status_hint">Statuses WhatsApp saved on this phone — even ones never opened. Tap Save to keep one in Downloads before it expires.</string>
-    <string name="status_save">Save</string>
+    <string name="status_hint">Statuses WhatsApp saved on this phone — even ones never opened. Tap Download to keep one in Downloads before it expires.</string>
+    <string name="status_save">Download</string>
     <string name="status_saved_btn">Saved ✓</string>
     <string name="status_saved">Saved to Downloads</string>
     <string name="status_save_failed">Save failed</string>

@@ -513,17 +513,17 @@ object DownloadSheetHelper {
                     downloadBtn.alpha = 0.5f
                 }
                 total == 1 -> {
-                    downloadBtn.text = "⬇ Save Photo (Best Quality)"
+                    downloadBtn.text = "⬇ Download Photo (Best Quality)"
                     downloadBtn.isEnabled = true
                     downloadBtn.alpha = 1f
                 }
                 picked == total -> {
-                    downloadBtn.text = "⬇ Save All ($total)"
+                    downloadBtn.text = "⬇ Download All ($total)"
                     downloadBtn.isEnabled = true
                     downloadBtn.alpha = 1f
                 }
                 else -> {
-                    downloadBtn.text = "⬇ Save Selected ($picked of $total)"
+                    downloadBtn.text = "⬇ Download Selected ($picked of $total)"
                     downloadBtn.isEnabled = true
                     downloadBtn.alpha = 1f
                 }
