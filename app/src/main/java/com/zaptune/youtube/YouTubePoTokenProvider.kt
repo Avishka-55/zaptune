@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -476,6 +477,23 @@ object YouTubePoTokenProvider {
                         settings.safeBrowsingEnabled = false
                     }
                     addJavascriptInterface(jsBridge, "ZapTunePotBridge")
+                    webViewClient = object : WebViewClient() {
+                        override fun onRenderProcessGone(
+                            view: WebView,
+                            detail: RenderProcessGoneDetail?
+                        ): Boolean {
+                            Log.w(TAG, "BotGuard WebView renderer gone (didCrash=${detail?.didCrash()}); recovering cleanly")
+                            if (webView === view) {
+                                webView = null
+                                integrityExpiresAtElapsedMs = 0L
+                            }
+                            createErr = "webview_render_process_gone"
+                            pageReadyLatch?.countDown()
+                            readyLatch.countDown()
+                            destroyWebViewSafely(view, "ZapTunePotBridge")
+                            return true
+                        }
+                    }
                 }
                 created = wv
                 wv.loadDataWithBaseURL(
@@ -740,6 +758,23 @@ object YouTubePoTokenProvider {
                                     return WebResourceResponse("text/plain", "UTF-8", ByteArrayInputStream(ByteArray(0)))
                                 }
                                 return null
+                            }
+
+                            override fun onRenderProcessGone(
+                                view: WebView,
+                                detail: RenderProcessGoneDetail?
+                            ): Boolean {
+                                Log.w(TAG, "Embed PO-token WebView renderer gone (didCrash=${detail?.didCrash()}); recovering cleanly")
+                                if (embedWebView === view) {
+                                    embedWebView = null
+                                }
+                                embedContextReady = false
+                                embedExpiresAtElapsedMs = 0L
+                                errMsg = "embed_webview_render_process_gone"
+                                embedReadyLatch?.countDown()
+                                latch.countDown()
+                                destroyWebViewSafely(view, "ZapTuneEmbedPot")
+                                return true
                             }
                         }
                     }

@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -525,6 +526,28 @@ object YouTubeJsSolver {
                                 "utf-8",
                                 ByteArrayInputStream(ByteArray(0))
                             )
+                        }
+
+                        override fun onRenderProcessGone(
+                            view: WebView,
+                            detail: RenderProcessGoneDetail?
+                        ): Boolean {
+                            Log.w(TAG, "V8 solver WebView renderer gone (didCrash=${detail?.didCrash()}); recovering cleanly")
+                            if (webView === view) {
+                                webView = null
+                            }
+                            readyInfo = null
+                            initOk = false
+                            initError = "webview_render_process_gone"
+                            initLatch?.countDown()
+                            latch.countDown()
+                            solveLatches.values.forEach { it.countDown() }
+                            try {
+                                view.removeJavascriptInterface("ZapTuneBridge")
+                                view.destroy()
+                            } catch (_: Throwable) {
+                            }
+                            return true
                         }
                     }
                     webView = this
